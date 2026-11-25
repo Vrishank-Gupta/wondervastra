@@ -106,7 +106,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
           showStockCount: p.showStockCount, lowStockThreshold: p.lowStockThreshold, maxPerOrder: p.maxPerOrder, maxPerCustomer: p.maxPerCustomer, forceOutOfStock: p.forceOutOfStock, comingSoon: p.comingSoon, launchNote: p.launchNote,
           minPieces: p.minPieces, comboAbove: p.comboAbove,
         }}
-        images={images.map((i) => ({ url: i.url, alt: i.alt }))}
+        images={images.map((i) => ({ url: i.url, alt: i.alt, forOption: i.forOption }))}
         variants={variants}
         rating={{ avg, count: reviews.length }}
         wished={wished.includes(p.id)}

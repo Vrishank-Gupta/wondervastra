@@ -1,0 +1,10 @@
+{
+  "app": {
+    "[project]/src/app/admin/(panel)/page": [],
+    "[project]/src/app/admin/(panel)/products/[id]/page": [],
+    "[project]/src/app/admin/login/page": []
+  },
+  "appUsingSizeAdjust": false,
+  "pages": {},
+  "pagesUsingSizeAdjust": false
+}

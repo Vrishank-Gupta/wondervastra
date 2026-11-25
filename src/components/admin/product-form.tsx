@@ -2,7 +2,7 @@
 import { SizeChartEditor, type SizeTable } from "./size-chart-editor";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Circle, Loader2, Plus, Star, Trash2, Upload, X } from "lucide-react";
 import { saveProduct } from "@/app/admin/actions";
 import { COLOURS, SIZE_SETS, TYPICAL_HEIGHTS, autoShortDescription, colourHex, presetFor, type SizeSet } from "@/lib/listing-presets";
@@ -15,7 +15,8 @@ export type ProductFormData = {
   price: string; compareAtPrice: string; tags: string; featured: boolean; material: string; care: string; sizeChart?: SizeTable[]; sizeGuide: string;
   option1Label: string; option2Label: string; deliveryMode: "free" | "flat"; deliveryCharge: string; codAllowed: boolean; returnable: boolean;
   forceOutOfStock: boolean; comingSoon: boolean; launchNote: string; showStockCount: boolean; maxPerOrder: string; maxPerCustomer: string; lowStockThreshold: string; minPieces?: string; comboAbove?: string; hsnCode: string; seoTitle: string; seoDescription: string;
-  images: { url: string; alt: string }[]; variants: Variant[];
+  /** forOption: the colour or piece a photo shows (a variant's option2); empty means every variant. */
+  images: { url: string; alt: string; forOption?: string | null }[]; variants: Variant[];
   /** Height in cm per size, e.g. { "4–6 Y": "104–116" }. */
   sizeHeights: Record<string, string>;
 };
@@ -94,6 +95,11 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
 
   const S = sizes.length ? sizes : [FREE];
   const C = colours.length ? colours.map((c) => c.name) : [PLAIN];
+  // Prices are complete with the usual price, or with a price on every size of every piece (step 5);
+  // then the listing's headline price is the lowest of them.
+  const sizePrices = C.flatMap((c) => S.map((sz) => Number(meta[key(sz, c)]?.price) || 0));
+  const allPriced = sizePrices.length > 0 && sizePrices.every((x) => x > 0);
+  const effectivePrice = Number(f.price) > 0 ? f.price : allPriced ? String(Math.min(...sizePrices)) : "";
   const totalStock = C.reduce((a, c) => a + S.reduce((b, s) => b + Number(stock[key(s, c)] || 0), 0), 0);
 
   function chooseCategory(id: string) {
@@ -139,6 +145,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
     if (to.name === from) return;
     const move = <T,>(rec: Record<string, T>) => Object.fromEntries(Object.entries(rec).map(([k, v]) => { const [sz, c] = k.split("|"); return [c === from ? key(sz, to.name) : k, v]; }));
     setStock(move); setMeta(move);
+    setF((x) => ({ ...x, images: x.images.map((im) => (im.forOption === from ? { ...im, forOption: to.name } : im)) }));
   }
   const setPieceColour = (name: string, colour: string) => {
     const base = splitPiece(name).base;
@@ -169,6 +176,13 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
   const copyPrices = (from: string) => setMeta((x) => ({ ...x, ...Object.fromEntries(C.filter((c) => c !== from).flatMap((c) => S.map((sz) => [key(sz, c), { ...(x[key(sz, c)] ?? { sku: "", price: "", mrp: "", minPrice: "" }), price: x[key(sz, from)]?.price ?? "", mrp: x[key(sz, from)]?.mrp ?? "" }]))) }));
   const bottomPiece = colours.find((c) => isBottom(c.name))?.name;
   const customerSees = pieceMode ? [...(bottomPiece ? colours.filter((c) => isTop(c.name)).map((t) => setName(t.name, bottomPiece)) : []), ...colours.map((c) => c.name)] : [];
+  // "Same for every size" boxes on each variant card.
+  const [quick, setQuick] = useState<Record<string, { price: string; mrp: string; stock: string }>>({});
+  function applyQuick(c: string) {
+    const q = quick[c]; if (!q) return;
+    if (q.price || q.mrp) setMeta((x) => ({ ...x, ...Object.fromEntries(S.map((sz) => { const m = x[key(sz, c)] ?? { sku: "", price: "", mrp: "", minPrice: "" }; return [key(sz, c), { ...m, ...(q.price ? { price: q.price } : {}), ...(q.mrp ? { mrp: q.mrp } : {}) }]; })) }));
+    if (q.stock !== "") setStock((st) => ({ ...st, ...Object.fromEntries(S.map((sz) => [key(sz, c), q.stock])) }));
+  }
   function applyFillAll() { if (fillAll.trim() === "") return; setStock((st) => ({ ...st, ...Object.fromEntries(C.flatMap((c) => S.map((s) => [key(s, c), fillAll]))) })); }
 
   async function upload(files: FileList | File[]) {
@@ -194,7 +208,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
     !f.images.length && "a photo",
     !f.categoryId && "a category",
     !f.name.trim() && "a name",
-    !(Number(f.price) > 0) && "a price",
+    !(Number(effectivePrice) > 0) && "a price",
     totalStock === 0 && !f.comingSoon && "stock",
   ].filter(Boolean) as string[];
 
@@ -211,7 +225,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
       id: f.id, name: f.name, slug: f.slug || undefined,
       shortDescription: f.shortDescription || autoShortDescription({ brand: brandName, name: f.name, colours: pieceMode ? [] : C, sizes: S, material: f.material }) || null,
       description: f.description || null, categoryId: f.categoryId, brandId: f.brandId || null, status: status ?? f.status,
-      price: paise(f.price), compareAtPrice: f.compareAtPrice ? paise(f.compareAtPrice) : null, tags: tagList(f.tags), featured: f.featured,
+      price: paise(effectivePrice), compareAtPrice: f.compareAtPrice ? paise(f.compareAtPrice) : null, tags: tagList(f.tags), featured: f.featured,
       material: f.material || null, care: f.care || null, sizeGuide: f.sizeGuide || null, sizeChart: (f.sizeChart ?? []).map((t) => ({ title: t.title.trim(), columns: t.columns.map((c) => c.trim()), rows: t.rows.filter((r) => r.some((c) => c.trim())).map((r) => r.map((c) => c.trim())) })).filter((t) => t.rows.length), option1Label: f.option1Label, option2Label: f.option2Label,
       deliveryMode: f.deliveryMode, deliveryCharge: paise(f.deliveryCharge || "0"), codAllowed: f.codAllowed, returnable: f.returnable, forceOutOfStock: f.forceOutOfStock, comingSoon: f.comingSoon, launchNote: f.launchNote || null, showStockCount: f.showStockCount,
       maxPerOrder: optInt(f.maxPerOrder), maxPerCustomer: optInt(f.maxPerCustomer), lowStockThreshold: Number(f.lowStockThreshold || 0), minPieces: Math.max(1, Number(f.minPieces || 1)), comboAbove: f.comboAbove ? paise(f.comboAbove) : null, hsnCode: f.hsnCode || null, seoTitle: f.seoTitle || null, seoDescription: f.seoDescription || null,
@@ -245,7 +259,8 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); upload(e.dataTransfer.files); } }}>
             {f.images.map((im, i) => (
-              <div key={im.url + i} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { if (drag != null && !e.dataTransfer.files.length) { e.stopPropagation(); moveImage(drag, i); setDrag(null); } }}
+              <div key={im.url + i} className="min-w-0">
+              <div draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { if (drag != null && !e.dataTransfer.files.length) { e.stopPropagation(); moveImage(drag, i); setDrag(null); } }}
                 className="group relative aspect-[4/5] cursor-move overflow-hidden rounded-sm border border-line bg-ivory">
                 <Image src={im.url} alt={im.alt} fill sizes="160px" className="object-cover" />
                 {i === 0 && <span className="absolute top-1 left-1 flex items-center gap-0.5 rounded-full bg-sand px-1.5 text-[10px] font-medium"><Star size={9} aria-hidden /> Cover</span>}
@@ -255,6 +270,15 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
                   <button type="button" aria-label="Remove image" onClick={() => set("images", f.images.filter((_, n) => n !== i))}><Trash2 size={15} /></button>
                   <button type="button" aria-label="Move later" onClick={() => moveImage(i, i + 1)}><ArrowRight size={15} /></button>
                 </div>
+              </div>
+              {C[0] !== PLAIN && C.length > 1 && (
+                <select aria-label={`Photo ${i + 1} shows`} className={`mt-1 w-full rounded-sm border px-1 py-1 text-[11px] ${im.forOption && C.includes(im.forOption) ? "border-ink font-semibold" : "border-line text-ink-soft"}`}
+                  value={im.forOption && C.includes(im.forOption) ? im.forOption : ""}
+                  onChange={(e) => set("images", f.images.map((x, n) => (n === i ? { ...x, forOption: e.target.value || null } : x)))}>
+                  <option value="">All {pieceMode ? "pieces" : `${f.option2Label.toLowerCase()}s`}</option>
+                  {C.map((c) => <option key={c} value={c}>Only {c}</option>)}
+                </select>
+              )}
               </div>
             ))}
             <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="flex aspect-[4/5] flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-ink/40 bg-white text-xs font-medium hover:border-ink">
@@ -266,6 +290,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
           </div>
           <input ref={fileRef} type="file" accept="image/*" multiple hidden aria-label="Add photos" onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ""; }} />
           <input ref={camRef} type="file" accept="image/*" capture="environment" hidden aria-label="Take a photo" onChange={(e) => { if (e.target.files?.length) upload(e.target.files); e.target.value = ""; }} />
+          {C[0] !== PLAIN && C.length > 1 && f.images.length > 0 && <p className="mt-2 text-xs text-ink-soft">Every photo shows for all {pieceMode ? "pieces" : `${f.option2Label.toLowerCase()}s`}. To show a photo only when a customer picks one {pieceMode ? "piece" : f.option2Label.toLowerCase()} (say {C[0]}), choose it under the photo.</p>}
           <p className="mt-2 text-xs text-ink-soft">Pick several at once. JPG, PNG, WebP or HEIC, up to 10 MB each. Photos are resized and location data is removed automatically. {f.images.some((i) => i.url.startsWith("/seed/")) && <b className="text-ink">Photos marked “Sample” are placeholders: replace them with your own.</b>}</p>
         </Step>
 
@@ -299,9 +324,9 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
           </div>
         </Step>
 
-        <Step n={3} title="Price">
+        <Step n={3} title="Usual price" hint="Fills every size for you. You can change any size, and set stock, in step 5.">
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="label" htmlFor="price">Selling price ₹</label><input id="price" className="input" type="number" inputMode="decimal" min="1" step="0.01" required value={f.price} onChange={(e) => set("price", e.target.value)} /></div>
+            <div><label className="label" htmlFor="price">Selling price ₹ <span className="font-normal text-ink-soft">(usual)</span></label><input id="price" className="input" type="number" inputMode="decimal" min="1" step="0.01" required={!allPriced} value={f.price} onChange={(e) => set("price", e.target.value)} /></div>
             <div><label className="label" htmlFor="mrp">MRP ₹ <span className="font-normal text-ink-soft">(printed on tag)</span></label><input id="mrp" className="input" type="number" inputMode="decimal" min="1" step="0.01" value={f.compareAtPrice} onChange={(e) => set("compareAtPrice", e.target.value)} /></div>
           </div>
           {discount > 0 && <p className="mt-2 text-sm font-medium text-pine">Buyers see {discount}% off MRP</p>}
@@ -390,89 +415,73 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
           )}
         </Step>
 
-        {S[0] !== FREE && (
-          <Step n={5} title="Price and MRP for each size" hint={`Leave a box empty to use the main price (₹${f.price || "…"}) and MRP (₹${f.compareAtPrice || "…"}).`}>
-            {/* Phones: one card per size. */}
-            <div className="space-y-2 sm:hidden" data-testid="size-prices-mobile">
-              <div className="flex flex-wrap gap-1.5 text-xs">{C.flatMap((c) => (["price", "mrp"] as const).map((fld) => <button key={c + fld} type="button" className="rounded-full border border-line px-2.5 py-1.5 font-medium" onClick={() => fillDown(c, fld)}>{C.length > 1 ? `${splitPiece(c).base} ` : ""}{fld === "price" ? "price" : "MRP"}: same as {S[0]} for all</button>))}</div>
-              {S.map((sz) => (
-                <div key={sz} className="rounded-sm border border-line p-2.5">
-                  <p className="text-sm font-semibold">{sz}</p>
-                  {C.map((c) => (
-                    <div key={c} className="mt-2 grid grid-cols-2 gap-2">
-                      {c !== PLAIN && <span className="col-span-2 -mb-1 text-xs font-medium text-ink-soft">{c}</span>}
-                      {(["price", "mrp"] as const).map((fld) => (
-                        <label key={fld} className="block"><span className="block text-[11px] text-ink-soft">{fld === "price" ? "Price ₹" : "MRP ₹"}</span>
-                          <input className="input w-full px-2 py-2 text-center" type="number" inputMode="decimal" min="1" step="0.01" placeholder={fld === "price" ? f.price || "–" : f.compareAtPrice || "–"} value={meta[key(sz, c)]?.[fld] ?? ""} onChange={(e) => setPrice(sz, c, fld, e.target.value)} /></label>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="hidden overflow-x-auto sm:block" data-testid="size-prices">
-              <table className="text-sm [&_td]:p-1 [&_th]:p-1 [&_th]:text-xs [&_th]:font-medium [&_th]:text-ink-soft">
-                <thead>
-                  <tr><th />{C.map((c) => <th key={c} colSpan={2} className="border-b border-line text-center whitespace-nowrap">{c === PLAIN ? "All pieces" : c}</th>)}</tr>
-                  <tr><th className="text-left">Size</th>{C.flatMap((c) => (["price", "mrp"] as const).map((fld) => <th key={c + fld} className="text-center">{fld === "price" ? "Price ₹" : "MRP ₹"}<button type="button" className="ml-1 text-[11px] font-semibold text-ink underline" onClick={() => fillDown(c, fld)} title={`Copy the first size's ${fld === "price" ? "price" : "MRP"} to every size`}>fill ↓</button></th>))}</tr>
-                </thead>
-                <tbody>
-                  {S.map((sz) => (
-                    <tr key={sz}>
-                      <th scope="row" className="pr-2 text-left whitespace-nowrap">{sz}</th>
-                      {C.flatMap((c) => (["price", "mrp"] as const).map((fld) => (
-                        <td key={c + fld}><input aria-label={`${fld === "price" ? "Price" : "MRP"} for ${c === PLAIN ? "" : `${c} `}${sz}`} className="input w-20 px-2 py-1.5 text-center" type="number" inputMode="decimal" min="1" step="0.01"
-                          placeholder={fld === "price" ? f.price || "–" : f.compareAtPrice || "–"} value={meta[key(sz, c)]?.[fld] ?? ""} onChange={(e) => setPrice(sz, c, fld, e.target.value)} /></td>
-                      )))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {C.length > 1 && C[0] !== PLAIN && <button type="button" className="mt-2 text-sm font-medium underline" onClick={() => copyPrices(C[0])}>Use {C[0]}&apos;s prices for every piece</button>}
-          </Step>
-        )}
-
-        <Step n={S[0] !== FREE ? 6 : 5} title={`Stock: ${totalStock} pieces`} hint="How many pieces of each you have right now. 0 shows as sold out.">
-          <div className="mb-3 flex flex-wrap items-end gap-2">
-            <div><label className="label text-xs" htmlFor="fill">Same for all</label><input id="fill" className="input w-24 py-1.5" type="number" inputMode="numeric" min="0" value={fillAll} onChange={(e) => setFillAll(e.target.value)} /></div>
+        <Step n={5} title={`Price, MRP and stock: ${totalStock} ${totalStock === 1 ? "piece" : "pieces"} in stock`} hint={C[0] === PLAIN ? "Fill the selling price, the MRP printed on the tag, and how many you have, for each size." : `One box for each ${pieceMode ? "piece" : f.option2Label.toLowerCase()}. In each, fill the selling price, the MRP printed on the tag, and how many you have, size by size.`}>
+          <div className="mb-3 flex flex-wrap items-end gap-2 text-sm">
+            <div><label className="label text-xs" htmlFor="fill">Same for all</label><input id="fill" className="input w-24 py-1.5" type="number" inputMode="numeric" min="0" placeholder="Stock" value={fillAll} onChange={(e) => setFillAll(e.target.value)} /></div>
             <button type="button" className="btn btn-white btn-sm" onClick={applyFillAll}>Fill all</button>
+            <span className="pb-2 text-xs text-ink-soft">Puts the same stock in every box below.</span>
           </div>
-          {C.length <= 3 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm [&_td]:p-1 [&_th]:p-1 [&_th]:text-xs [&_th]:font-medium [&_th]:text-ink-soft">
-                <thead><tr><th className="text-left">{S[0] === FREE ? "" : f.option1Label}</th>{C.map((c) => <th key={c} className="text-center">{c === PLAIN ? "Pieces" : <span className="inline-flex items-center gap-1">{colours.find((x) => x.name === c)?.hex && <span className="size-3 rounded-full border border-black/15" style={{ background: colours.find((x) => x.name === c)?.hex }} aria-hidden />}{c}</span>}</th>)}</tr></thead>
-                <tbody>
-                  {S.map((sz) => (
-                    <tr key={sz}>
-                      <th scope="row" className="pr-2 text-left">{sz === FREE ? "" : sz}</th>
-                      {C.map((c) => (
-                        <td key={c} className="text-center"><input aria-label={`Stock for ${[c !== PLAIN && c, sz !== FREE && sz].filter(Boolean).join(" ") || "this item"}`} className="input w-20 px-2 py-2 text-center" type="number" inputMode="numeric" min="0"
-                          value={stock[key(sz, c)] ?? ""} placeholder="0" onChange={(e) => setStock((st) => ({ ...st, [key(sz, c)]: e.target.value }))} /></td>
+          <div className="space-y-3" data-testid="variant-cards">
+            {C.map((c) => {
+              const hex = colours.find((x) => x.name === c)?.hex;
+              const q = quick[c] ?? { price: "", mrp: "", stock: "" };
+              const inStock = S.reduce((a, sz) => a + Number(stock[key(sz, c)] || 0), 0);
+              const label = (sz: string) => [c !== PLAIN && c, sz !== FREE && sz].filter(Boolean).join(" · ") || "This item";
+              return (
+                <section key={c} className="rounded-sm border border-line" aria-label={c === PLAIN ? "Prices and stock" : `${c}: prices and stock`}>
+                  <header className="flex items-center justify-between gap-2 border-b border-line bg-sand-soft px-3 py-2">
+                    <span className="flex items-center gap-2 font-semibold">{hex && <span className="size-4 rounded-full border border-black/15" style={{ background: hex }} aria-hidden />}{c === PLAIN ? f.name || "This listing" : c}</span>
+                    <span className="text-xs text-ink-soft">{inStock} in stock</span>
+                  </header>
+                  {S.length > 1 && (
+                    <div className="flex flex-wrap items-end gap-2 border-b border-line px-3 py-2 text-xs">
+                      <span className="w-full font-medium text-ink-soft sm:w-auto sm:pb-2">Same for every size:</span>
+                      {(["price", "mrp", "stock"] as const).map((fld) => (
+                        <label key={fld} className="block"><span className="block text-[11px] text-ink-soft">{fld === "price" ? "Price ₹" : fld === "mrp" ? "MRP ₹" : "Stock"}</span>
+                          <input aria-label={`${fld === "price" ? "Price" : fld === "mrp" ? "MRP" : "Stock"} for every size of ${c === PLAIN ? "this listing" : c}`} className="input w-20 px-2 py-1.5 text-center" type="number" inputMode="decimal" min="0" value={q[fld]} onChange={(e) => setQuick((x) => ({ ...x, [c]: { ...q, [fld]: e.target.value } }))} /></label>
                       ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-          <div className="overflow-x-auto">
-              <table className="text-sm [&_td]:p-1 [&_th]:p-1 [&_th]:text-xs [&_th]:font-medium [&_th]:text-ink-soft">
-                <thead><tr><th className="text-left">{C[0] === PLAIN ? "" : f.option2Label}</th>{S.map((s) => <th key={s} className="text-center whitespace-nowrap">{s === FREE ? "Pieces" : s}</th>)}</tr></thead>
-                <tbody>
-                  {C.map((c) => (
-                    <tr key={c}>
-                      <th scope="row" className="pr-2 text-left whitespace-nowrap">
-                        {c !== PLAIN && <span className="inline-flex items-center gap-1.5"><span className="size-3.5 rounded-full border border-black/15" style={{ background: colours.find((x) => x.name === c)?.hex }} aria-hidden />{c}</span>}
-                      </th>
-                      {S.map((s) => (
-                        <td key={s}><input aria-label={`Stock for ${[c !== PLAIN && c, s !== FREE && s].filter(Boolean).join(" ") || "this item"}`} className="input w-16 px-2 py-1.5 text-center" type="number" inputMode="numeric" min="0"
-                          value={stock[key(s, c)] ?? ""} placeholder="0" onChange={(e) => setStock((st) => ({ ...st, [key(s, c)]: e.target.value }))} /></td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      <button type="button" className="btn btn-ink btn-sm" onClick={() => applyQuick(c)}>Apply to all sizes</button>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-[minmax(4.5rem,auto)_1fr_1fr_1fr] items-center gap-x-2 gap-y-1.5 px-3 py-2 text-sm">
+                    <span className="text-[11px] font-medium text-ink-soft">{S[0] === FREE ? "" : "Size"}</span>
+                    <span className="text-[11px] font-medium text-ink-soft">Price ₹</span>
+                    <span className="text-[11px] font-medium text-ink-soft">MRP ₹</span>
+                    <span className="text-[11px] font-medium text-ink-soft">Stock</span>
+                    {S.map((sz) => {
+                      const m = meta[key(sz, c)];
+                      const pr = Number(m?.price || f.price || 0), mr = Number(m?.mrp || f.compareAtPrice || 0);
+                      const off = pr > 0 && mr > pr ? Math.round((1 - pr / mr) * 100) : 0;
+                      return (
+                        <Fragment key={sz}>
+                          <span className="font-medium leading-tight whitespace-nowrap">{sz === FREE ? "" : sz}{off > 0 && <span className="block text-[11px] font-semibold text-pine">{off}% off</span>}</span>
+                          <input aria-label={`Price for ${label(sz)}`} className="input w-full min-w-0 px-2 py-2 text-center" type="number" inputMode="decimal" min="1" step="0.01" placeholder={f.price || "₹"} value={m?.price ?? ""} onChange={(e) => setPrice(sz, c, "price", e.target.value)} />
+                          <input aria-label={`MRP for ${label(sz)}`} className="input w-full min-w-0 px-2 py-2 text-center" type="number" inputMode="decimal" min="1" step="0.01" placeholder={f.compareAtPrice || "₹"} value={m?.mrp ?? ""} onChange={(e) => setPrice(sz, c, "mrp", e.target.value)} />
+                          <input aria-label={`Stock for ${[c !== PLAIN && c, sz !== FREE && sz].filter(Boolean).join(" ") || "this item"}`} className="input w-full min-w-0 px-2 py-2 text-center" type="number" inputMode="numeric" min="0" placeholder="0" value={stock[key(sz, c)] ?? ""} onChange={(e) => setStock((st) => ({ ...st, [key(sz, c)]: e.target.value }))} />
+                        </Fragment>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+          {C.length > 1 && C[0] !== PLAIN && <button type="button" className="mt-2 text-sm font-medium underline" onClick={() => copyPrices(C[0])}>Copy {C[0]}&apos;s prices to every {pieceMode ? "piece" : f.option2Label.toLowerCase()}</button>}
+          {pieceMode && bottomPiece && colours.some((t) => isTop(t.name)) && (
+            <div className="mt-3 rounded-sm bg-sand-soft p-3 text-sm" data-testid="set-prices">
+              <p className="font-semibold">What a set costs customers <span className="font-normal text-ink-soft">(top + bottom, worked out for you)</span></p>
+              <ul className="mt-1 space-y-0.5">
+                {colours.filter((t) => isTop(t.name)).map((t) => (
+                  <li key={t.name}><span className="font-medium">{setName(t.name, bottomPiece)}:</span>{" "}
+                    {S.map((sz) => {
+                      const v = (c: string, fld: "price" | "mrp") => Number(meta[key(sz, c)]?.[fld] || (fld === "price" ? f.price : f.compareAtPrice) || 0);
+                      const tp = v(t.name, "price"), bp = v(bottomPiece, "price");
+                      const price = tp && bp ? tp + bp : 0, mrp = v(t.name, "mrp") && v(bottomPiece, "mrp") ? v(t.name, "mrp") + v(bottomPiece, "mrp") : 0;
+                      return <span key={sz} className="mr-3 inline-block whitespace-nowrap">{sz !== FREE && `${sz.replace(/\s*\(.*\)$/, "")} `}{price ? `₹${price}` : <span className="text-ink-soft">– (price both pieces)</span>}{price && mrp > price ? <span className="text-ink-soft"> (MRP ₹{mrp})</span> : null}</span>;
+                    })}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </Step>
@@ -523,10 +532,10 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
               <p className="mt-2 text-xs text-ink-soft">Pieces of this listing count together, any sizes. Leave empty to sell single pieces.</p>
             </fieldset>
             <div>
-              <p className="label">Different price, MRP, minimum price or SKU for one size or colour <span className="font-normal text-ink-soft">(optional; leave empty to use the prices above. Min price is used only when you run a “minimum price” sale. SKUs are made for you)</span></p>
+              <p className="label">Product codes (SKU) and minimum prices <span className="font-normal text-ink-soft">(optional. SKUs are made for you. Minimum price is used only when you run a “minimum price” sale)</span></p>
               <div className="max-h-72 overflow-auto rounded-sm border border-line">
                 <table className="w-full text-sm [&_td]:px-2 [&_td]:py-1 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-ink-soft">
-                  <thead><tr><th>Variant</th><th>Price ₹</th><th>MRP ₹</th><th title="Used only when you run a minimum-price sale">Min price ₹</th><th>SKU</th></tr></thead>
+                  <thead><tr><th>Variant</th><th title="Used only when you run a minimum-price sale">Min price ₹</th><th>SKU</th></tr></thead>
                   <tbody>
                     {C.flatMap((c) => S.map((s) => {
                       const k = key(s, c); const m = meta[k] ?? { sku: "", price: "", mrp: "", minPrice: "" };
@@ -534,8 +543,6 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
                       return (
                         <tr key={k} className="border-t border-line">
                           <td className="whitespace-nowrap">{label}</td>
-                          <td><input aria-label={`Price for ${label}`} className="input w-24 px-2 py-1" type="number" min="1" step="0.01" placeholder={f.price || "Same"} value={m.price} onChange={(e) => setMeta((x) => ({ ...x, [k]: { ...m, price: e.target.value } }))} /></td>
-                          <td><input aria-label={`MRP for ${label}`} className="input w-24 px-2 py-1" type="number" min="1" step="0.01" placeholder={f.compareAtPrice || "Same"} value={m.mrp} onChange={(e) => setMeta((x) => ({ ...x, [k]: { ...m, mrp: e.target.value } }))} /></td>
                           <td><input aria-label={`Min price for ${label}`} className="input w-24 px-2 py-1" type="number" min="1" step="0.01" placeholder="None" value={m.minPrice} onChange={(e) => setMeta((x) => ({ ...x, [k]: { ...m, minPrice: e.target.value } }))} /></td>
                           <td><input aria-label={`SKU for ${label}`} className="input w-36 px-2 py-1 font-mono text-xs" placeholder="Auto" value={m.sku} onChange={(e) => setMeta((x) => ({ ...x, [k]: { ...m, sku: e.target.value } }))} /></td>
                         </tr>
@@ -562,7 +569,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
       <div className="space-y-4">
         <Panel title={isLive ? "Live in your store" : f.status === "archived" ? "Archived" : "Draft"} className="lg:sticky lg:top-4">
           <ul className="mb-3 space-y-1 text-sm" aria-label="Ready to publish">
-            {[["Photo", f.images.length > 0], ["Category", Boolean(f.categoryId)], ["Name", Boolean(f.name.trim())], ["Price", Number(f.price) > 0], ["Stock", totalStock > 0 || f.comingSoon]].map(([label, ok]) => (
+            {[["Photo", f.images.length > 0], ["Category", Boolean(f.categoryId)], ["Name", Boolean(f.name.trim())], ["Price", Number(effectivePrice) > 0], ["Stock", totalStock > 0 || f.comingSoon]].map(([label, ok]) => (
               <li key={label as string} className={`flex items-center gap-2 ${ok ? "" : "text-ink-soft"}`}>
                 {ok ? <Check size={15} className="text-pine" aria-hidden /> : <Circle size={15} aria-hidden />}{label as string}{!ok && <span className="sr-only"> (missing)</span>}
               </li>

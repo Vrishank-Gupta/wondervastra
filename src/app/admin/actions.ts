@@ -165,7 +165,7 @@ const ProductInput = z.object({
   maxPerOrder: z.number().int().positive().nullable().optional(), maxPerCustomer: z.number().int().positive().nullable().optional(), lowStockThreshold: z.number().int().min(0),
   minPieces: z.number().int().min(1).max(20).default(1), comboFrom: z.number().int().min(2).max(50).nullable().optional(), comboAbove: z.number().int().positive().nullable().optional(),
   hsnCode: z.string().max(12).nullable().optional(), seoTitle: z.string().max(70).nullable().optional(), seoDescription: z.string().max(170).nullable().optional(),
-  images: z.array(z.object({ url: z.string().max(500), alt: z.string().max(200).nullable().optional() })),
+  images: z.array(z.object({ url: z.string().max(500), alt: z.string().max(200).nullable().optional(), forOption: z.string().max(120).nullable().optional() })),
   variants: z.array(VariantInput).min(1, "Add at least one variant"),
 });
 
@@ -216,7 +216,9 @@ export async function saveProduct(input: unknown): Promise<Result> {
       else await tx.insert(schema.products).values({ id, ...values });
 
       await tx.delete(schema.productImages).where(eq(schema.productImages.productId, id));
-      if (d.images.length) await tx.insert(schema.productImages).values(d.images.map((im, i) => ({ id: newId(), productId: id, url: im.url, alt: im.alt ?? d.name, sortOrder: i })));
+      if (d.images.length) await tx.insert(schema.productImages).values(d.images.map((im, i) => ({ id: newId(), productId: id, url: im.url, alt: im.alt ?? d.name, sortOrder: i,
+        // A photo tied to a colour or piece that no longer exists goes back to showing for every variant.
+        forOption: im.forOption && d.variants.some((v) => v.active && v.option2 === im.forOption) ? im.forOption : null })));
 
       const keep = new Set<string>();
       for (const [i, v] of d.variants.entries()) {

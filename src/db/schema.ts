@@ -106,6 +106,8 @@ export const productImages = sqliteTable(
     productId: text("product_id").notNull(),
     url: text("url").notNull(),
     alt: text("alt"),
+    /** The colour or piece this photo shows (a variant's option2, e.g. "Top (Black)"); null = the whole listing. */
+    forOption: text("for_option"),
     sortOrder: integer("sort_order").notNull().default(0),
   },
   (t) => [index("images_product").on(t.productId)],

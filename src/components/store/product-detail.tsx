@@ -27,7 +27,8 @@ type Product = {
 };
 type Props = {
   brand?: { name: string; slug: string; isHouse: boolean; logo?: string | null } | null;
-  product: Product; images: { url: string; alt: string | null }[]; variants: Variant[];
+  /** forOption: the colour or piece a photo shows; null = every variant. */
+  product: Product; images: { url: string; alt: string | null; forOption?: string | null }[]; variants: Variant[];
   rating: { avg: number; count: number }; wished: boolean;
   /** From the link (?size=…&pick=…), e.g. Google Shopping or a reorder: start with this size and piece chosen. */
   initial?: { size?: string; pick?: string };
@@ -152,8 +153,18 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
   const saleEnds = variant?.saleEndsAt ?? first?.saleEndsAt;
   const low = variant && variant.stock > 0 && variant.stock <= p.lowStockThreshold;
 
+  // Photos tied to a colour or piece (set in admin): the chosen one's photos first (a set shows both its
+  // pieces), then the photos for every variant. Photos of the other choices are left out.
+  const tagged = images.some((im) => im.forOption);
+  const gallery = useMemo(() => {
+    if (!tagged) return images;
+    const mine = sets.get(color) ?? [color];
+    const list = [...images.filter((im) => im.forOption && mine.includes(im.forOption)), ...images.filter((im) => !im.forOption)];
+    return list.length ? list : images;
+  }, [images, tagged, sets, color]);
   const pickColor = (name: string) => {
     setColor(name); setQty(qtyFor(name));
+    if (tagged) { setImgIdx(0); return; }
     const i = images.findIndex((im) => im.alt?.toLowerCase().includes(`in ${name.toLowerCase()}`));
     if (i >= 0) setImgIdx(i);
   };
@@ -177,7 +188,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
   return (
     <div className="grid gap-6 pb-24 md:grid-cols-2 md:gap-10 md:pb-0" data-product-id={p.id}>
       <div className="-mx-4 min-w-0 sm:mx-0 md:sticky md:top-32 md:self-start">
-        <ProductGallery images={images} name={p.name} index={imgIdx} onIndex={setImgIdx}
+        <ProductGallery key={tagged ? color : "all"} images={gallery} name={p.name} index={Math.min(imgIdx, gallery.length - 1)} onIndex={setImgIdx}
           badge={soon ? <span className="sticker absolute top-3 left-3 bg-slate text-white">Coming soon</span> : pct > 0 && <span className="sticker absolute top-3 left-3 bg-madder text-white">{pct}% off</span>} />
       </div>
 

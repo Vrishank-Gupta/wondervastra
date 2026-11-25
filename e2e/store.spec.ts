@@ -372,7 +372,7 @@ test("seller adds a category and listing with a real photo upload; jewellery wor
   await page.getByLabel("Same for all").fill("9");
   await page.getByRole("button", { name: "Fill all" }).click();
   await page.getByLabel("Stock for Silver").fill("3");
-  await expect(page.getByRole("heading", { name: /Stock: 12 pieces/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /12 pieces in stock/ })).toBeVisible();
   await page.getByText("More options").click();
   await page.getByLabel("Most pieces in one order").fill("2");
 
@@ -1648,10 +1648,11 @@ test("pieces with colours: text buttons and sets on the store; phone editor keep
     }
     await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) (Navy)");
     // Per-size prices kept through the rename, and editable on a phone.
-    const mobile = page.getByTestId("size-prices-mobile");
-    await expect(mobile.getByText("L (90 cm)")).toBeVisible();
-    await expect(mobile.locator("input").nth(4)).toHaveValue("395");
-    await mobile.locator("input").nth(4).fill("410");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const topL = page.getByLabel("Price for Top (Navy) · L (90 cm)", { exact: true });
+    await expect(topL).toBeVisible();
+    await expect(topL).toHaveValue("395");
+    await topL.fill("410");
     await page.getByRole("button", { name: "Save changes" }).first().click();
     await expect.poll(async () => (await rows_(pid)).filter((r) => r.active && r.option2 === "Top (Navy)").length, { timeout: 15000 }).toBe(2);
     const rows = await rows_(pid);
@@ -1865,10 +1866,89 @@ test("women's thermals coming soon, cash on delivery and ships-in-24-hours promi
   await page.getByLabel("Colour of Bottom").fill("Black"); await page.getByLabel("Colour of Bottom").press("Enter");
   await expect(page.getByTestId("customer-sees")).toContainText("Top (Black)");
   await expect(page.getByTestId("customer-sees")).toContainText("Bottom (Black)");
+  // Step 5: one box per piece; "Same for every size" fills price, MRP and stock for all sizes at once.
+  for (const [piece, price, mrp] of [["Top (Black)", "300", "400"], ["Bottom (Black)", "250", "350"]]) {
+    await page.getByLabel(`Price for every size of ${piece}`).fill(price);
+    await page.getByLabel(`MRP for every size of ${piece}`).fill(mrp);
+    await page.getByLabel(`Stock for every size of ${piece}`).fill("5");
+    await page.getByRole("region", { name: `${piece}: prices and stock` }).getByRole("button", { name: "Apply to all sizes" }).click();
+  }
+  for (const size of ["S", "XXL"]) {
+    await expect(page.getByLabel(`Price for Top (Black) · ${size}`, { exact: true })).toHaveValue("300");
+    await expect(page.getByLabel(`MRP for Bottom (Black) · ${size}`, { exact: true })).toHaveValue("350");
+    await expect(page.getByLabel(`Stock for Bottom (Black) ${size}`, { exact: true })).toHaveValue("5");
+  }
+  await expect(page.getByRole("region", { name: "Top (Black): prices and stock" })).toContainText("25% off");
+  // One size can differ, and the set price follows.
+  await page.getByLabel("Price for Top (Black) · XXL", { exact: true }).fill("320");
+  await expect(page.getByTestId("set-prices")).toContainText("S ₹550 (MRP ₹750)");
+  await expect(page.getByTestId("set-prices")).toContainText("XXL ₹570 (MRP ₹750)");
+  // With every size priced, the "usual price" in step 3 is optional.
+  await expect(page.locator("#price")).not.toHaveAttribute("required", "");
+  // Saved as a draft (stays off the shop): one variant per piece and size, each with its own price and stock.
+  await page.getByLabel("Name", { exact: true }).fill("E2E Women's Thermal");
+  await page.getByRole("button", { name: "Save draft" }).first().click();
+  await expect.poll(async () => (await one("select status, price from products where name=?", ["E2E Women's Thermal"]))?.status, { timeout: 15000 }).toBe("draft");
+  try {
+    const saved = await one("select id, price from products where name=?", ["E2E Women's Thermal"]);
+    expect(saved.price).toBe(25000); // the lowest size price, as no usual price was given
+    const vs = await db.execute({ sql: "select option1, option2, price, mrp, stock from variants where product_id=? and active=1", args: [saved.id as string] });
+    expect(vs.rows.length).toBe(10);
+    expect(vs.rows.find((r) => r.option1 === "XXL" && r.option2 === "Top (Black)")).toMatchObject({ price: 32000, mrp: 40000, stock: 5 });
+    expect(vs.rows.find((r) => r.option1 === "S" && r.option2 === "Bottom (Black)")).toMatchObject({ price: 25000, mrp: 35000, stock: 5 });
+  } finally {
+    const id = (await one("select id from products where name=?", ["E2E Women's Thermal"]))?.id as string | undefined;
+    if (id) { await write("delete from variants where product_id=?", [id]); await write("delete from product_images where product_id=?", [id]); await write("delete from products where id=?", [id]); }
+  }
 
   // A listing in colour mode can switch: its colour carries over to the pieces.
   await page.goto("/admin/products/new");
   await page.getByRole("button", { name: "Pink" }).first().click();
   await page.getByRole("button", { name: "Sell as pieces: Top, Bottom & Set" }).click();
   await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) (Pink)");
+});
+
+test("photos for one colour or piece: every photo shows for all by default; tagging one in admin shows it only for that choice", async ({ page }) => {
+  const write = async (sql: string, args: (string | number)[] = []) => { for (let i = 0; ; i++) { try { return await db.execute({ sql, args }); } catch (e) { if (i > 20 || !String(e).includes("locked")) throw e; await new Promise((r) => setTimeout(r, 150)); } } };
+  const slug = "rupa-boys-thermal-top";
+  const pid = (await one("select id from products where slug=?", [slug])).id as string;
+  const options = (await db.execute({ sql: "select distinct option2 from variants where product_id=? and active=1 and stock>0 order by option2", args: [pid] })).rows.map((r) => r.option2 as string);
+  expect(options.length).toBeGreaterThan(1);
+  const [a, b] = options;
+  const before = (await db.execute({ sql: "select url, alt, sort_order from product_images where product_id=? order by sort_order", args: [pid] })).rows;
+  // Two more photos (borrowed from other listings), both "for every variant" to start with.
+  const extra = (await db.execute({ sql: "select distinct url from product_images where product_id<>? limit 2", args: [pid] })).rows.map((r) => r.url as string);
+  for (const [i, url] of extra.entries()) await write("insert into product_images (id, product_id, url, alt, sort_order) values (?,?,?,?,?)", [`e2e-img-${i}`, pid, url, `extra ${i}`, 10 + i]);
+  try {
+    // Admin: every photo starts as "All", and one can be tied to a colour.
+    await adminLogin(page);
+    await page.goto(`/admin/products/${pid}`);
+    const n = before.length + extra.length;
+    for (let i = 1; i <= n; i++) await expect(page.getByLabel(`Photo ${i} shows`)).toHaveValue("");
+    await page.getByLabel(`Photo ${n - 1} shows`).selectOption(a);
+    await page.getByLabel(`Photo ${n} shows`).selectOption(b);
+    await page.getByRole("button", { name: "Save changes" }).first().click();
+    await expect.poll(async () => (await db.execute({ sql: "select url, for_option from product_images where product_id=? and for_option is not null order by sort_order", args: [pid] })).rows.map((r) => `${r.url}|${r.for_option}`), { timeout: 15000 })
+      .toEqual([`${extra[0]}|${a}`, `${extra[1]}|${b}`]);
+
+    // Store: picking a colour leads with its own photo and hides the other colour's.
+    await page.goto(`/p/${slug}`);
+    const gallery = page.getByTestId("gallery");
+    const srcs = async () => gallery.locator("img").evaluateAll((els) => els.map((e) => decodeURIComponent((e as HTMLImageElement).getAttribute("src") ?? "")));
+    for (const [mine, other] of [[a, extra[1]], [b, extra[0]]] as const) {
+      await page.getByRole("button", { name: new RegExp(`^${mine}`) }).first().click();
+      const own = mine === a ? extra[0] : extra[1];
+      await expect.poll(async () => (await srcs())[0]).toContain(own.split("/").pop()!);
+      expect((await srcs()).some((x) => x.includes(other.split("/").pop()!))).toBe(false);
+      // The listing's general photos still show.
+      expect((await srcs()).length).toBe(before.length + 1);
+    }
+  } finally {
+    await write("delete from product_images where product_id=? and (id like 'e2e-img-%' or url in (?, ?) or for_option is not null)", [pid, extra[0], extra[1]]);
+    const now = (await db.execute({ sql: "select count(*) n from product_images where product_id=?", args: [pid] })).rows[0].n;
+    if (Number(now) !== before.length) {
+      await write("delete from product_images where product_id=?", [pid]);
+      for (const [i, r] of before.entries()) await write("insert into product_images (id, product_id, url, alt, sort_order) values (?,?,?,?,?)", [`e2e-restore-${i}`, pid, r.url as string, r.alt as string, Number(r.sort_order)]);
+    }
+  }
 });

@@ -1,0 +1,54 @@
+{
+  "node": {
+    "4086e7cd49560cb0717ccf20d5c99813dffa6b9d41": {
+      "workers": {
+        "app/admin/login/page": {
+          "moduleId": "[project]/.next-internal/server/app/admin/login/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/admin/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": true
+        }
+      },
+      "filename": "src/app/admin/actions.ts",
+      "exportedName": "adminLogin"
+    },
+    "001cbe4542f80822c4628fcf5fbc89ff7464c044af": {
+      "workers": {
+        "app/admin/(panel)/page": {
+          "moduleId": "[project]/.next-internal/server/app/admin/(panel)/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/admin/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": true
+        },
+        "app/admin/(panel)/products/[id]/page": {
+          "moduleId": "[project]/.next-internal/server/app/admin/(panel)/products/[id]/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/admin/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": true
+        }
+      },
+      "filename": "src/app/admin/actions.ts",
+      "exportedName": "adminLogout"
+    },
+    "4095754fa816d4669713638d64240c69200cf31263": {
+      "workers": {
+        "app/admin/(panel)/page": {
+          "moduleId": "[project]/.next-internal/server/app/admin/(panel)/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/admin/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": true
+        },
+        "app/admin/(panel)/products/[id]/page": {
+          "moduleId": "[project]/.next-internal/server/app/admin/(panel)/products/[id]/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/admin/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": true
+        }
+      },
+      "filename": "src/app/admin/actions.ts",
+      "exportedName": "markAlertMessaged"
+    },
+    "40dff892c9ba2555520e669d449f11088225f4482a": {
+      "workers": {
+        "app/admin/(panel)/products/[id]/page": {
+          "moduleId": "[project]/.next-internal/server/app/admin/(panel)/products/[id]/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/admin/actions.ts [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": true
+        }
+      },
+      "filename": "src/app/admin/actions.ts",
+      "exportedName": "saveProduct"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "uRqUMF6HpKJE+Czhm+c7H3Fn0Z+iHctmAJDkiDOOsx0="
+}
