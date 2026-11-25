@@ -86,6 +86,7 @@ export function CartDrawer() {
               {quote?.minimumIssue
                 ? <p role="alert" data-testid="minimum-issue" className="rounded-sm bg-clay-soft p-2.5 text-sm font-medium">{quote.minimumIssue}</p>
                 : <Link href="/checkout" onClick={() => setDrawerOpen(false)} className="btn btn-primary w-full">Checkout</Link>}
+              <p className="mt-2 text-center text-[11px] text-ink-soft">Secure checkout<span className="perk-cod">&nbsp;· Cash on delivery</span><span className="perk-ship">&nbsp;· Ships in 24 hrs</span></p>
               <Link href="/cart" onClick={() => setDrawerOpen(false)} className="block py-1 text-center text-sm font-medium underline">View full cart</Link>
             </footer>
           </>

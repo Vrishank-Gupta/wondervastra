@@ -125,9 +125,16 @@ writeCredits();
 
 const catIds = new Map<string, string>();
 for (const [i, c] of CATEGORIES.entries()) {
+  const image = await categoryPhoto(c.slug);
+  // A migration may already have created it (e.g. Women's Thermals as "Coming soon"): reuse that row.
+  const [existing] = await db.select().from(schema.categories).where(eq(schema.categories.slug, c.slug));
+  if (existing) {
+    catIds.set(c.slug, existing.id);
+    await db.update(schema.categories).set({ image: existing.image ?? image, sortOrder: i }).where(eq(schema.categories.id, existing.id));
+    continue;
+  }
   const id = newId();
   catIds.set(c.slug, id);
-  const image = await categoryPhoto(c.slug);
   await db.insert(schema.categories).values({ id, name: c.name, slug: c.slug, tagline: c.tagline, image, sortOrder: i, active: SHOWN.has(c.slug) });
 }
 const brandIds = new Map<string, string>();

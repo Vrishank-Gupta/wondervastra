@@ -2,6 +2,7 @@ import { abs, breadcrumbs, faqPage, itemList, JsonLd } from "@/lib/seo";
 import { guideProducts } from "@/lib/guides";
 import { collectionFacts } from "@/lib/product-facts";
 import { CollectionFaq } from "@/components/store/collection-faq";
+import { PerksBar } from "@/components/store/trust";
 import { areaLabel } from "@/lib/delivery-area";
 import { getSettings } from "@/lib/settings";
 import type { Metadata } from "next";
@@ -64,6 +65,7 @@ export default async function BrandPage({ params, searchParams }: Props) {
         </div>
       </div>
       <div className="container-x py-6">
+        <PerksBar settings={settings} className="-mx-4 mb-5 px-4 sm:mx-0 sm:px-0" />
         {cats.length > 1 && (
           <nav aria-label={`${brand.name} categories`} className="scrollbar-none -mx-4 mb-6 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
             <Link href={`/brands/${brand.slug}`} className={`shrink-0 border px-4 py-2 text-xs font-bold tracking-[0.06em] uppercase transition-colors ${!filters.category ? "border-ink bg-ink text-white" : "border-[#cfcfcf] hover:border-ink"}`}>All</Link>

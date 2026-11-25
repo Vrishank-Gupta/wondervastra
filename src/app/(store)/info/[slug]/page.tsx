@@ -41,6 +41,8 @@ function faqItems(s: StoreSettings, c: Ctx): { q: string; a: string }[] {
     s.deliveryPincodes.trim()
       ? { q: "Where do you deliver?", a: `We deliver across ${areaPhrase(s)} for now. Enter your pincode on any product page to check. If we don't reach you yet, leave your number there and we'll tell you as soon as we do.` }
       : { q: "Do you deliver across India?", a: "Yes. We ship across India through trusted courier partners, and delivery is free on every order." },
+    { q: "How fast do you ship?", a: s.dispatchDays <= 1 ? `We pack and hand every order to the courier within ${s.dispatchDays === 0 ? "the same day" : "24 hours"}, and send you a tracking link as soon as it leaves us.` : `We pack and hand every order to the courier within ${s.dispatchDays} working days, and send you a tracking link as soon as it leaves us.` },
+    ...(s.codEnabled ? [{ q: "Can I pay cash on delivery?", a: `Yes. Choose "Cash on delivery" at checkout and pay when the parcel reaches you${s.codFee > 0 ? ` (a ₹${Math.round(s.codFee / 100)} handling fee applies)` : ""}${s.codMaxOrder > 0 ? `, on orders up to ₹${Math.round(s.codMaxOrder / 100).toLocaleString("en-IN")}` : ""}.` }] : []),
     { q: "When will my order arrive?", a: `Usually within ${s.deliveryDaysMin}–${s.deliveryDaysMax} days of ordering. Enter your pincode on any product page or at checkout to see your delivery date, and we send a tracking link once it ships.` },
     { q: "What sizes do kids' thermals come in?", a: "Kids' warmers fit ages 2 to 11 years, in sizes 45 to 75 cm. Each listing shows the age with every size and has the brand's size guide. Kids' wear is sold in twos: mix any sizes, tops and trousers." },
     { q: "Is delivery free?", a: "Yes, on every order, with no minimum." },

@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Bell, Check, ChevronDown, Heart, Link2, MessageCircle, RotateCcw, Ruler, ShieldCheck, Star, Truck } from "lucide-react";
+import { Banknote, Bell, Check, ChevronDown, Heart, Link2, MessageCircle, PackageCheck, RotateCcw, Ruler, ShieldCheck, Star, Store, Truck } from "lucide-react";
+import { perks } from "@/lib/perks";
+import { BuyReassurance } from "./reassurance";
 import { money } from "@/lib/format";
 import { ProductGallery } from "./product-gallery";
 import { track } from "./tracker";
@@ -29,7 +31,9 @@ type Props = {
   rating: { avg: number; count: number }; wished: boolean;
   /** From the link (?size=…&pick=…), e.g. Google Shopping or a reorder: start with this size and piece chosen. */
   initial?: { size?: string; pick?: string };
-  settings: { codEnabled: boolean; onlinePayments: boolean; dispatchDays: number; deliveryDaysMin: number; deliveryDaysMax: number; returnWindowDays: number; deliveryArea: string; areaRestricted: boolean };
+  settings: { codEnabled: boolean; codFee: number; codMaxOrder: number; onlinePayments: boolean; dispatchDays: number; deliveryDaysMin: number; deliveryDaysMax: number; returnWindowDays: number; deliveryArea: string; areaRestricted: boolean;
+    /** Who sells and ships: shown quietly under the buy buttons, as marketplaces do. */
+    seller?: { name: string; place: string | null; phone: string | null; tel: string | null } };
   /** Cart offers, cheapest threshold first: "₹1,000+ → 10% off". */
   tiers?: { minSubtotal: number; minPieces: number; label: string; reward: string }[];
   /** A running campaign (lib/promo.ts): shown as a sale box under the price. */
@@ -137,6 +141,8 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
   const sold = soon || nothingLeft || (!choosing && (!variant || variant.stock === 0));
   // Prepaid-only item while online payment isn't live yet: say so instead of letting checkout fail.
   const cannotPay = !settings.onlinePayments && !(p.codAllowed && settings.codEnabled);
+  const perk = perks(settings);
+  const codHere = perk.cod && p.codAllowed;
   const cap = variant ? Math.min(variant.stock, p.maxPerOrder ?? Infinity, p.maxPerCustomer ?? Infinity) : 0;
   // Before a size is picked, show the chosen piece (or set) in its first size that's in stock.
   const shown = variant ?? pick(sizes.find((sz) => (pick(sz, color)?.stock ?? 0) > 0) ?? sizes[0], color) ?? first;
@@ -206,6 +212,12 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
         })()}
         {brand && !brand.isHouse && (
           <p className="mt-2 inline-flex items-center gap-1.5 bg-pine-soft px-2.5 py-1 text-xs font-bold text-pine"><ShieldCheck size={14} aria-hidden /> 100% original {brand.name} product, bought direct from {brand.name}</p>
+        )}
+        {!soon && (perk.fastShipping || codHere) && (
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-semibold" data-testid="perk-line">
+            {perk.fastShipping && <span className="inline-flex items-center gap-1.5"><PackageCheck size={15} aria-hidden className="text-pine" />{perk.shipping}</span>}
+            {codHere && <span className="inline-flex items-center gap-1.5"><Banknote size={15} aria-hidden className="text-pine" />Cash on delivery available</span>}
+          </p>
         )}
 
         {(p.minPieces ?? 1) > 1 && (
@@ -287,10 +299,13 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
               </div>
               {cannotPay
                 ? <p className="mt-4 rounded-sm border border-line bg-sand-soft p-3 text-sm font-medium">This item is prepaid only, and online payment opens soon. Please check back shortly.</p>
-                : <div className="mt-4 hidden gap-3 md:flex">
-                    <button onClick={addCart} className="btn btn-white flex-1">Add to cart</button>
-                    <button onClick={buyNow} className="btn btn-primary flex-1">Buy now</button>
-                  </div>}
+                : <>
+                    <div className="mt-4 hidden gap-3 md:flex">
+                      <button onClick={addCart} className="btn btn-white flex-1">Add to cart</button>
+                      <button onClick={buyNow} className="btn btn-primary flex-1">Buy now</button>
+                    </div>
+                    <BuyReassurance settings={{ ...settings, codEnabled: codHere, returnWindowDays: p.returnable ? settings.returnWindowDays : 0 }} online={settings.onlinePayments} className="mt-3 md:text-left" />
+                  </>}
             </>
           )}
         </div>
@@ -314,10 +329,16 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
 
         <ul className="mt-5 grid gap-2 text-sm">
           <li className="flex items-center gap-2"><Truck size={17} strokeWidth={1.5} aria-hidden className="shrink-0" />{p.deliveryMode === "free" || p.deliveryCharge === 0 ? <span className="text-pine">Free delivery</span> : <span>Delivery charge: {money(p.deliveryCharge)}</span>}</li>
-          <li className="flex items-center gap-2"><ShieldCheck size={17} strokeWidth={1.5} aria-hidden className="shrink-0" />Delivered in about {settings.deliveryDaysMin}–{settings.deliveryDaysMax} days</li>
-          
-          <li className="flex items-center gap-2"><RotateCcw size={17} strokeWidth={1.5} aria-hidden className="shrink-0" />{p.returnable ? `Returnable within ${settings.returnWindowDays} days of delivery` : "This item can't be returned"}</li>
+          <li className="flex items-center gap-2"><ShieldCheck size={17} strokeWidth={1.5} aria-hidden className="shrink-0" />{perk.fastShipping ? `${perk.shipping}, delivered in about` : "Delivered in about"} {settings.deliveryDaysMin}–{settings.deliveryDaysMax} days</li>
+          {codHere && <li className="flex items-center gap-2"><Banknote size={17} strokeWidth={1.5} aria-hidden className="shrink-0" />{perk.codLine}{settings.codMaxOrder > 0 ? ` on orders up to ${money(settings.codMaxOrder).replace(/\.00$/, "")}` : ""}</li>}
+          <li className="flex items-center gap-2"><RotateCcw size={17} strokeWidth={1.5} aria-hidden className="shrink-0" />{p.returnable ? `Returnable within ${settings.returnWindowDays} days of delivery, free pickup` : "This item can't be returned"}</li>
         </ul>
+        {settings.seller && (
+          <p className="mt-4 flex items-start gap-2 border-t border-line pt-4 text-[13px] text-ink-soft" data-testid="seller">
+            <Store size={16} strokeWidth={1.5} aria-hidden className="mt-0.5 shrink-0" />
+            <span>Sold and shipped by <b className="text-ink">{settings.seller.name}</b>{settings.seller.place ? `, ${settings.seller.place}` : ""}.{settings.seller.phone && <> Questions before you buy? Call or WhatsApp <a className="font-semibold text-ink underline underline-offset-2" href={`tel:${settings.seller.tel}`}>{settings.seller.phone}</a>.</>}</span>
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-2">
           <a className="btn btn-white btn-sm" target="_blank" rel="noreferrer"

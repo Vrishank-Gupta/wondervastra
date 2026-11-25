@@ -13,6 +13,7 @@ import { areaLabel } from "@/lib/delivery-area";
 import { getSettings } from "@/lib/settings";
 import { PREVIEW_MESSAGE, previewMode } from "@/lib/preview";
 import { activePromo, promoFacts, type PromoBar } from "@/lib/promo";
+import { perks } from "@/lib/perks";
 import { PromoRibbon } from "@/components/store/promo-ribbon";
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
@@ -27,6 +28,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
     "100% original brands, always below MRP",
     ...sales.map((s) => `${s.name}: ${saleLabel(s).replace("Special prices", "special prices on")} selected styles`),
     ...offerTiers(offers).map((t) => `${t.label}, get an extra ${t.reward}`),
+    perks(settings).fastShipping ? perks(settings).shipping : null,
     "Free delivery on every order",
     settings.codEnabled ? "Cash on delivery available" : null,
     capabilities().whatsapp ? "Order updates on WhatsApp" : null,
@@ -35,6 +37,8 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   const nav = categories.map((c) => ({ name: c.name, slug: c.slug, comingSoon: c.comingSoon }));
   return (
     <CartProvider>
+      {/* Store-wide promises that product cards and the cart show while they're true (lib/perks.ts, globals.css). */}
+      <div className="contents" data-ship24={perks(settings).fastShipping ? "" : undefined} data-cod={settings.codEnabled ? "" : undefined}>
       {previewMode() && <div className="bg-madder px-4 py-2 text-center text-xs font-bold tracking-[0.08em] text-white uppercase">{PREVIEW_MESSAGE}</div>}
       <Header categories={nav} announcements={announcements} loggedIn={Boolean(customer)} winter={settings.winterLook} sale={promoBar?.name} ribbon={promoBar ? <PromoRibbon promo={promoBar} /> : undefined} />
       {/* data-promo switches on campaign-only touches (e.g. the sticker on product cards) via CSS. */}
@@ -44,6 +48,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
       <WhatsAppFab number={settings.whatsappNumber} />
       <Suspense fallback={null}><Tracker /></Suspense>
       <CartDrawer />
+      </div>
     </CartProvider>
   );
 }

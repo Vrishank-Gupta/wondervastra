@@ -26,6 +26,7 @@ export default async function CheckoutPage() {
       testMode={razorpayTestMode()}
       codFee={settings.codFee}
       codEnabled={settings.codEnabled}
+      reassure={{ codEnabled: settings.codEnabled, codFee: settings.codFee, codMaxOrder: settings.codMaxOrder, dispatchDays: settings.dispatchDays, returnWindowDays: settings.returnWindowDays }}
       states={statesForArea(settings.deliveryPincodes)}
       deliveryArea={areaLabel(settings)}
     />

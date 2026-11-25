@@ -3,7 +3,7 @@ import { withBrand } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
-import { Bell, Heart, Plus, Star } from "lucide-react";
+import { Banknote, Bell, Heart, PackageCheck, Plus, Star } from "lucide-react";
 import type { ProductCard as Card } from "@/lib/catalog";
 import { money } from "@/lib/format";
 import { useCart } from "./cart-context";
@@ -56,6 +56,13 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
           <span className="font-bold">{money(p.price)}</span>
           {p.mrp > p.price && !p.comingSoon && <><s className="text-xs text-ink-soft">{money(p.mrp)}</s><span className="text-xs font-bold text-madder">{p.discountPct}% off</span></>}
         </p>
+        {/* Store-wide promises, switched on by the layout (data-ship24 / data-cod on <main>) while they're true. */}
+        {p.inStock && (
+          <p className="perk-line mt-0.5 items-center gap-x-2 text-[11px] font-semibold text-pine">
+            <span className="perk-ship items-center gap-1"><PackageCheck size={12} aria-hidden />Ships in 24 hrs</span>
+            {p.codAllowed && <span className="perk-cod items-center gap-1"><Banknote size={12} aria-hidden />COD</span>}
+          </p>
+        )}
         {p.setOf2 && <p className="text-[11px] text-ink-soft">Set of top + bottom{p.piecePrice ? ` · or ${money(p.piecePrice)} a piece` : ""}</p>}
         {(p.minPieces ?? 1) > 1 && <p className="mt-0.5 inline-block bg-sand-soft px-1.5 py-0.5 text-[11px] font-semibold">Sold in {p.minPieces}s · mix any sizes</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold">

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { BadgeCheck, Clock, CreditCard, Mail, MapPin, MessageCircle, Phone, RotateCcw, Truck, Users } from "lucide-react";
 import { business } from "@/lib/business";
+import { perks } from "@/lib/perks";
+import { delhiveryConfigured } from "@/lib/delhivery";
 import type { StoreSettings } from "@/lib/settings";
 import { capabilities, paymentLine } from "@/lib/capabilities";
 import { areaLabel } from "@/lib/delivery-area";
@@ -24,11 +26,13 @@ export function TrustStrip({ settings }: { settings: StoreSettings }) {
   const online = capabilities().onlinePayments;
   const items = [
     { icon: CreditCard, title: online ? "Secure payment" : "Easy payment", text: paymentLine(online, settings.codEnabled).replace(/ available$/, "") },
-    areaLabel(settings) === "India"
-      ? { icon: Truck, title: "Free delivery", text: `Delivered in ${settings.deliveryDaysMin}–${settings.deliveryDaysMax} days` }
-      : { icon: Truck, title: `Delivering in ${areaLabel(settings)}`, text: `Arrives in ${settings.deliveryDaysMin}–${settings.deliveryDaysMax} days` },
+    perks(settings).fastShipping
+      ? { icon: Truck, title: perks(settings).shipping, text: `Free delivery across ${areaLabel(settings)} in ${settings.deliveryDaysMin}–${settings.deliveryDaysMax} days` }
+      : areaLabel(settings) === "India"
+        ? { icon: Truck, title: "Free delivery", text: `Delivered in ${settings.deliveryDaysMin}–${settings.deliveryDaysMax} days` }
+        : { icon: Truck, title: `Delivering in ${areaLabel(settings)}`, text: `Arrives in ${settings.deliveryDaysMin}–${settings.deliveryDaysMax} days` },
     { icon: BadgeCheck, title: "100% original brands", text: "Bought direct from the brands" },
-    { icon: RotateCcw, title: `${settings.returnWindowDays}-day returns`, text: "On eligible items" },
+    { icon: RotateCcw, title: `${settings.returnWindowDays}-day returns`, text: "Free pickup, refund to your payment method" },
   ];
   return (
     <section aria-label="Why shop with us" className="bg-sand-soft">
@@ -95,6 +99,9 @@ export function Footer({ categories, settings }: { categories: { name: string; s
         </div>
       </div>
       <div className="border-t border-white/15">
+        <p className="container-x border-b border-white/10 pt-5 pb-4 text-xs text-white/60" data-testid="we-accept">
+          We accept {[capabilities().onlinePayments && "UPI, cards, netbanking & wallets", settings.codEnabled && "cash on delivery"].filter(Boolean).join(" and ") || "UPI and cards (opening soon)"}.{delhiveryConfigured() ? " Shipped with Delhivery, tracked to your door." : ""}
+        </p>
         <p className="container-x py-5 text-xs text-white/50">© {new Date().getFullYear()} {b.name}{b.tradingAs ? ` (${b.tradingAs})` : ""}.{b.gstin ? ` GSTIN ${b.gstin}.` : ""}{capabilities().razorpay ? " Payments secured by Razorpay." : ""}</p>
       </div>
     </footer>

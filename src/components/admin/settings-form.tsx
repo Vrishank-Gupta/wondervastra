@@ -132,7 +132,7 @@ export function SettingsForm({ initial, isOwner, demand }: { initial: StoreSetti
               <Field id="sc" label="If one order has items with different delivery charges" hint="Most shops charge once per parcel.">
                 <select id="sc" className="input" value={s.shippingCombine} onChange={(e) => up("shippingCombine", e.target.value as "highest" | "sum")}><option value="highest">Charge once (the highest charge)</option><option value="sum">Add up every item&apos;s charge</option></select>
               </Field>
-              {days("dispatchDays", "You pack and send within", "Working days after an order comes in. Not shown to customers; it's used to work out their delivery date.")}
+              {days("dispatchDays", "You pack and send within", "Working days after an order comes in. Put 1 to show “Ships within 24 hours” across the website (0 shows “Ships today”). Also used to work out each customer's delivery date.")}
               <div />
               {days("deliveryDaysMin", "Customers are told it arrives in, fastest", "Days from ordering, packing included. Shown as “delivered in 3–5 days”.")}
               {days("deliveryDaysMax", "…and slowest")}

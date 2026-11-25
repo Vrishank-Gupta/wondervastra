@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { WhatsAppGroupBand } from "@/components/store/whatsapp-group";
+import { ComingSoonBand } from "@/components/store/coming-soon-band";
+import { PerksBar, ShopWithConfidence } from "@/components/store/trust";
 import { JsonLd, organization, website } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
@@ -85,6 +87,7 @@ export default async function Home() {
       <JsonLd data={[organization(settings, partners.map((b) => b.name)), website(settings)]} />
       <h1 className="sr-only">WonderVastra: 100% original branded kids' and men's thermals, below MRP</h1>
       {promo ? <PromoHero promo={promo} cards={cards} extra={offerTiers(offers).at(-1)?.reward.replace(/ off.*$/, "") ?? null} /> : <HeroCarousel slides={slides} winter={settings.winterLook} />}
+      <div className="border-b border-line"><PerksBar settings={settings} className="container-x py-3 lg:justify-center" /></div>
 
       {(offers.length > 0 || shownCoupons.length > 0) && (
         <section aria-label="Offers" className="border-b border-line">
@@ -152,6 +155,8 @@ export default async function Home() {
       </section>
       {kidsItems.length > 0 && <ProductRail title="Kids' thermals" href="/c/kids-thermals" products={kidsItems} wished={wished} />}
       {mensItems.length > 0 && <ProductRail title="Men's thermals" href="/c/mens-thermals" products={mensItems} wished={wished} />}
+      {/* Ranges launching next with nothing listed yet (ticked "Show as Coming soon" in admin). */}
+      <ComingSoonBand categories={launching.filter((c) => c.productCount === 0)} whatsappGroupUrl={settings.whatsappGroupUrl} />
 
 
 
@@ -270,6 +275,7 @@ export default async function Home() {
         </section>
       )}
 
+      <ShopWithConfidence settings={settings} brands={partners.map((b) => b.name)} />
       <WhatsAppGroupBand url={settings.whatsappGroupUrl} />
       <div className="pt-12 sm:pt-16"><TrustStrip settings={settings} /></div>
     </>

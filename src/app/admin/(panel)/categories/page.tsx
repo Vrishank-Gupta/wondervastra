@@ -13,8 +13,8 @@ export default async function Categories() {
   ]);
   return (
     <>
-      <PageHead title="Categories" sub="A category with no live listings stays hidden, so you can prepare a new range in private." />
-      <CategoryManager categories={cats.map((c) => ({ id: c.id, name: c.name, tagline: c.tagline ?? "", image: c.image ?? "", accent: c.accent, sortOrder: c.sortOrder, active: c.active, slug: c.slug, count: Number(counts.find((x) => x.id === c.id)?.n ?? 0) }))} />
+      <PageHead title="Categories" sub="A category with no live listings stays hidden, so you can prepare a new range in private, unless you tick “Show as Coming soon”." />
+      <CategoryManager categories={cats.map((c) => ({ id: c.id, name: c.name, tagline: c.tagline ?? "", image: c.image ?? "", accent: c.accent, sortOrder: c.sortOrder, active: c.active, comingSoon: c.comingSoon, slug: c.slug, count: Number(counts.find((x) => x.id === c.id)?.n ?? 0) }))} />
     </>
   );
 }

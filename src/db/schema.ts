@@ -23,6 +23,8 @@ export const categories = sqliteTable("categories", {
   parentId: text("parent_id"),
   sortOrder: integer("sort_order").notNull().default(0),
   active: bool("active").notNull().default(true),
+  /** Show the category as "Coming soon" even before it has any listings (e.g. a range that's launching next). */
+  comingSoon: bool("coming_soon").notNull().default(false),
   createdAt: created(),
   updatedAt: updated(),
 });

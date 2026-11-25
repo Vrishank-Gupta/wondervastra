@@ -1,4 +1,5 @@
 "use client";
+import { BuyReassurance } from "./reassurance";
 import { STATES } from "@/lib/states";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,11 +18,13 @@ type Addr = { id: string; name: string; phone: string; line1: string; line2: str
 type Props = {
   customer: { name: string | null; email: string | null; phone: string | null } | null;
   addresses: Addr[]; online: boolean; simulated: boolean; live: boolean; codFee: number; codEnabled: boolean; deliveryArea: string; states?: string[] | null; testMode?: boolean;
+  /** Settings behind the reassurance line under the pay button. */
+  reassure?: { codEnabled: boolean; codFee: number; codMaxOrder: number; dispatchDays: number; returnWindowDays: number };
 };
 declare global { interface Window { Razorpay?: new (o: Record<string, unknown>) => { open: () => void; on: (e: string, cb: (r: unknown) => void) => void } } }
 
 
-export function CheckoutClient({ customer, addresses, online, simulated, codFee, codEnabled, deliveryArea, states, testMode = false }: Props) {
+export function CheckoutClient({ customer, addresses, online, simulated, codFee, codEnabled, deliveryArea, states, testMode = false, reassure }: Props) {
   const { items, ready, coupon, clear, setCoupon, attribution } = useCart();
   const [email, setEmail] = useState(customer?.email ?? "");
   const [name, setName] = useState(customer?.name ?? addresses[0]?.name ?? "");
@@ -235,7 +238,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
               )}
               {codEnabled && <label className={`flex items-center gap-3 rounded-sm border p-3 ${quote && !quote.codAvailable ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${method === "cod" ? "border-ink bg-sand-soft" : "border-line"}`}>
                 <input type="radio" name="pay" className="size-4 accent-ink" disabled={Boolean(quote && !quote.codAvailable)} checked={method === "cod"} onChange={() => setMethod("cod")} />
-                <Banknote size={20} aria-hidden /><span><b>Cash on delivery</b><span className="block text-xs text-ink-soft">{quote && !quote.codAvailable ? quote.codReason : codFee ? `${money(codFee)} handling fee` : "Pay when it arrives"}</span></span>
+                <Banknote size={20} aria-hidden /><span><b>Cash on delivery</b>{codFee > 0 && !(quote && !quote.codAvailable) && <span className="ml-2 bg-pine-soft px-1.5 py-0.5 text-[11px] font-bold text-pine">Pay when it arrives</span>}<span className="block text-xs text-ink-soft">{quote && !quote.codAvailable ? quote.codReason : codFee ? `${money(codFee)} handling fee` : "Pay when it arrives"}</span></span>
               </label>}
               {!online && (!codEnabled || (quote && !quote.codAvailable)) && <p className="text-sm font-medium text-clay" role="alert">Online payment isn&apos;t available right now. Please contact us to order.</p>}
             </div>
@@ -257,6 +260,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
               {busy ? <Loader2 className="animate-spin" size={18} aria-hidden /> : <Lock size={16} aria-hidden />}
               {method === "cod" ? "Place order" : `Pay ${quote ? money(quote.total) : ""}`}
             </button>
+            {reassure && <BuyReassurance settings={reassure} online={online} />}
             <p className="text-center text-xs text-ink-soft">By ordering you agree to our <Link className="underline" href="/info/terms">terms</Link> and <Link className="underline" href="/info/returns-policy">returns policy</Link>.</p>
           </div>
         </aside>
@@ -266,6 +270,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
             {busy ? <Loader2 className="animate-spin" size={18} aria-hidden /> : <Lock size={16} aria-hidden />}
             {method === "cod" ? `Place order · ${quote ? money(quote.total) : ""}` : `Pay ${quote ? money(quote.total) : ""}`}
           </button>
+          {reassure && <BuyReassurance settings={reassure} online={online} className="mt-1.5" />}
         </div>
       </form>
     </div>

@@ -70,7 +70,7 @@ export async function adminLogout() {
 /* ---------- categories ---------- */
 const CategoryInput = z.object({
   id: z.string().optional(), name: z.string().trim().min(2).max(60), tagline: z.string().trim().max(120).optional().nullable(),
-  image: z.string().max(500).optional().nullable(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/), sortOrder: z.number().int(), active: z.boolean(),
+  image: z.string().max(500).optional().nullable(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/), sortOrder: z.number().int(), active: z.boolean(), comingSoon: z.boolean().default(false),
 });
 export async function saveCategory(input: unknown): Promise<Result> {
   const a = await requireAdmin();
@@ -78,14 +78,14 @@ export async function saveCategory(input: unknown): Promise<Result> {
     const d = CategoryInput.parse(input);
     if (d.id) {
       const [before] = await db.select().from(schema.categories).where(eq(schema.categories.id, d.id));
-      await db.update(schema.categories).set({ name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active, updatedAt: Date.now() }).where(eq(schema.categories.id, d.id));
+      await db.update(schema.categories).set({ name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active, comingSoon: d.comingSoon, updatedAt: Date.now() }).where(eq(schema.categories.id, d.id));
       await audit(a, "update", "category", d.id, `Updated category ${d.name}`, before, d);
     } else {
       const id = newId();
       let slug = slugify(d.name);
       const [dupe] = await db.select().from(schema.categories).where(eq(schema.categories.slug, slug));
       if (dupe) slug = `${slug}-${id.slice(0, 4).toLowerCase()}`;
-      await db.insert(schema.categories).values({ id, slug, name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active });
+      await db.insert(schema.categories).values({ id, slug, name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active, comingSoon: d.comingSoon });
       await audit(a, "create", "category", id, `Created category ${d.name}`, null, d);
     }
     revalidatePath("/admin/categories");

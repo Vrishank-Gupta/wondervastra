@@ -540,7 +540,9 @@ test("brands: brand pages, brand filter, own label hidden until it has stock, an
 test("only thermals are on the site: kids' lead, other ranges are hidden and can't be bought", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Kids' thermals" }).first()).toBeVisible();
-  await expect(page.getByText("Coming soon")).toHaveCount(0);
+  // The only "Coming soon" is the Women's Thermals range (24 Nov): no coming-soon products, no other ranges.
+  await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Coming soon" })).toContainText("Women's Thermals");
   await expect(page.getByRole("navigation", { name: "Categories" }).getByRole("link").nth(2)).toHaveText("Kids' Thermals");
   await expect(page.locator('a[href="/c/kids-thermals?collection=baby"]')).toHaveCount(0); // We sell ages 2+.
   await page.locator('a[href="/c/kids-thermals?collection=boys"]').first().click();
@@ -1788,4 +1790,85 @@ test("dated sale campaign: banner, sticky countdown, stickers and product box wh
     await page.goto(path);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360);
   }
+});
+
+test("women's thermals coming soon, cash on delivery and ships-in-24-hours promises, quiet trust signals, admin add-a-listing", async ({ page }) => {
+  const write = async (sql: string, args: (string | number)[] = []) => { for (let i = 0; ; i++) { try { return await db.execute({ sql, args }); } catch (e) { if (i > 20 || !String(e).includes("locked")) throw e; await new Promise((r) => setTimeout(r, 150)); } } };
+  // The migration made Women's Thermals a "Coming soon" range with no listings, and switched on COD and one-day dispatch.
+  expect(await one("select active, coming_soon from categories where slug='womens-thermals'")).toMatchObject({ active: 1, coming_soon: 1 });
+  expect(Number((await one("select count(*) n from products where status='active' and category_id=(select id from categories where slug='womens-thermals')")).n)).toBe(0);
+
+  // Home: the quiet promises line, the Coming soon band, and the confidence block.
+  await page.goto("/");
+  const perksLine = page.getByTestId("perks").first();
+  await expect(perksLine).toContainText("Ships within 24 hours");
+  await expect(perksLine).toContainText("Cash on delivery");
+  await expect(page.getByRole("region", { name: "Coming soon" })).toContainText("Women's Thermals");
+  await expect(page.getByTestId("shop-with-confidence")).toContainText("Cash on delivery");
+  await expect(page.getByRole("region", { name: "Offers" }).getByRole("listitem").filter({ hasText: "Ships within 24 hours" })).toHaveCount(1);
+  await expect(page.getByTestId("we-accept")).toContainText("cash on delivery");
+
+  // The women's page: a coming-soon range with no empty listing grid and no "0 styles".
+  await page.goto("/c/womens-thermals");
+  await expect(page.locator("h1")).toHaveText("Women's Thermals");
+  await expect(page.getByRole("region", { name: "Coming soon" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("0 styles");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /coming soon/i);
+
+  // Listings: cards carry "Ships in 24 hrs" and "COD"; the product page says it near the price and under the buttons.
+  await page.goto("/c/kids-thermals");
+  await expect(page.locator(".perk-ship").first()).toBeVisible();
+  await expect(page.locator(".perk-cod").first()).toBeVisible();
+  await page.goto("/p/rupa-boys-thermal-top");
+  await expect(page.getByTestId("perk-line")).toContainText("Ships within 24 hours");
+  await expect(page.getByTestId("perk-line")).toContainText("Cash on delivery available");
+  await expect(page.getByTestId("reassurance").first()).toContainText("Cash on delivery");
+  await expect(page.getByTestId("seller")).toContainText("Sold and shipped by");
+  await expect(page.getByTestId("shop-with-confidence")).toBeVisible();
+  await page.goto("/info/faq");
+  await expect(page.getByRole("heading", { name: "Can I pay cash on delivery?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "How fast do you ship?" })).toBeVisible();
+
+  // Promises follow Settings: two-day dispatch and no COD take them off everywhere.
+  await write("insert or replace into settings (key, value, updated_at) values ('dispatchDays', '2', 0), ('codEnabled', 'false', 0)");
+  try {
+    await page.goto("/c/kids-thermals");
+    await expect(page.locator(".perk-ship").first()).toBeHidden();
+    await expect(page.locator(".perk-cod").first()).toBeHidden();
+    await expect(page.getByTestId("perks")).not.toContainText("Ships within 24 hours");
+    await page.goto("/p/rupa-boys-thermal-top");
+    await expect(page.getByTestId("perk-line")).toHaveCount(0);
+  } finally {
+    await write("insert or replace into settings (key, value, updated_at) values ('dispatchDays', '1', 0), ('codEnabled', 'true', 0)");
+  }
+
+  // Admin: tick-box for Coming soon, and "Add a listing" opens a women's listing with women's sizes, as Coming soon.
+  await adminLogin(page);
+  await page.goto("/admin/categories");
+  await expect(page.getByText("shown as Coming soon")).toBeVisible();
+  await page.getByRole("button", { name: "Edit Women's Thermals" }).click();
+  await expect(page.getByLabel(/Show as .Coming soon. before it has listings/)).toBeChecked();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  const card = page.locator("div.rounded-sm").filter({ hasText: "Women's Thermals" }).filter({ has: page.getByRole("link", { name: "Add a listing" }) }).first();
+  await card.getByRole("link", { name: "Add a listing" }).click();
+  await expect(page).toHaveURL(/\/admin\/products\/new\?category=/);
+  await expect(page.getByRole("button", { name: "Women's Thermals" }).first()).toHaveAttribute("aria-pressed", "true");
+  for (const size of ["S", "M", "L", "XL", "XXL"]) await expect(page.getByRole("button", { name: size, exact: true }).first()).toBeVisible();
+  // A thermal listing starts as pieces: Top and Bottom, and customers are offered the set as well.
+  const pieces = page.getByTestId("piece-editor");
+  await expect(pieces).toBeVisible();
+  await expect(page.getByLabel("Piece 1 name")).toHaveValue("Top");
+  await expect(page.getByLabel("Piece 2 name")).toHaveValue("Bottom");
+  await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) · Top · Bottom");
+  // Giving the pieces a colour shows it to customers too.
+  await page.getByLabel("Colour of Top").fill("Black"); await page.getByLabel("Colour of Top").press("Enter");
+  await page.getByLabel("Colour of Bottom").fill("Black"); await page.getByLabel("Colour of Bottom").press("Enter");
+  await expect(page.getByTestId("customer-sees")).toContainText("Top (Black)");
+  await expect(page.getByTestId("customer-sees")).toContainText("Bottom (Black)");
+
+  // A listing in colour mode can switch: its colour carries over to the pieces.
+  await page.goto("/admin/products/new");
+  await page.getByRole("button", { name: "Pink" }).first().click();
+  await page.getByRole("button", { name: "Sell as pieces: Top, Bottom & Set" }).click();
+  await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) (Pink)");
 });

@@ -2,6 +2,8 @@ import { abs, brandPhrase, breadcrumbs, faqPage, itemList, JsonLd } from "@/lib/
 import { guideProducts } from "@/lib/guides";
 import { collectionFacts } from "@/lib/product-facts";
 import { CollectionFaq } from "@/components/store/collection-faq";
+import { ComingSoonBand } from "@/components/store/coming-soon-band";
+import { PerksBar } from "@/components/store/trust";
 import { areaLabel } from "@/lib/delivery-area";
 import { getSettings } from "@/lib/settings";
 import { money } from "@/lib/format";
@@ -24,7 +26,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const items = cards.filter((c) => c.categoryId === cat.id && c.inStock);
   const brands = [...new Set(items.map((c) => c.brandName).filter(Boolean))] as string[];
   const from = items.length ? Math.min(...items.map((c) => c.price)) : 0;
-  const description = `Buy ${cat.name.toLowerCase()} online in ${area}${brands.length ? ` from ${brandPhrase(brands)}` : ""}. 100% original${from ? `, from ${money(from)}` : ""}, below MRP, with free delivery across ${area}.${cat.tagline ? ` ${cat.tagline}.` : ""}`;
+  const description = cat.comingSoon
+    ? `${cat.name} are coming soon to WonderVastra: the same original brands, below MRP, with free delivery across ${area}.${cat.tagline ? ` ${cat.tagline}.` : ""}`
+    : `Buy ${cat.name.toLowerCase()} online in ${area}${brands.length ? ` from ${brandPhrase(brands)}` : ""}. 100% original${from ? `, from ${money(from)}` : ""}, below MRP, with free delivery across ${area}.${cat.tagline ? ` ${cat.tagline}.` : ""}`;
   // Baby/Boys/Girls shortcuts are real landing pages; other filter combinations aren't indexed.
   const indexable = Object.keys(sp).every((k) => k === "collection");
   return {
@@ -59,11 +63,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         <div className="container-x py-7 sm:py-10">
           <nav aria-label="Breadcrumb" className="mb-2 text-xs font-semibold tracking-[0.06em] text-ink-soft uppercase"><Link href="/" className="hover:underline">Home</Link> / <Link href="/shop" className="hover:underline">Shop</Link> / {cat.name}</nav>
           <h1 className="text-5xl sm:text-7xl">{cat.name}</h1>
-          {cat.tagline && <p className="mt-2 text-ink-soft">{cat.tagline} · {inCat.length} {inCat.length === 1 ? "style" : "styles"}</p>}
+          {cat.tagline && <p className="mt-2 text-ink-soft">{cat.tagline}{inCat.length > 0 && <> · {inCat.length} {inCat.length === 1 ? "style" : "styles"}</>}</p>}
           {(cat.description || about.intro) && <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink-soft">{cat.description || about.intro}</p>}
+          {!cat.comingSoon && <PerksBar settings={settings} className="-mx-4 mt-4 px-4 sm:mx-0 sm:px-0" />}
         </div>
       </div>
-      {cat.comingSoon && (
+      {cat.comingSoon && inCat.length > 0 && (
         <div className="bg-ink text-white">
           <p className="container-x flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-sm">
             <Bell size={16} aria-hidden className="text-madder" /><b className="tracking-[0.06em] uppercase">Coming soon</b>
@@ -79,7 +84,9 @@ export default async function CategoryPage({ params, searchParams }: Props) {
             {audiences.map((a) => <Link key={a.tag} href={`/c/${cat.slug}?collection=${a.tag}`} className={chip(filters.collection === a.tag)}>{a.label} <span className="font-semibold opacity-70">· {a.sub}</span></Link>)}
           </nav>
         )}
-        <Listing cards={inCat} filters={filters} />
+        {inCat.length > 0
+          ? <Listing cards={inCat} filters={filters} />
+          : <ComingSoonBand page categories={[cat]} whatsappGroupUrl={settings.whatsappGroupUrl} />}
       </div>
       <CollectionFaq title={`${cat.name}: common questions`} faq={about.faq} />
     </>

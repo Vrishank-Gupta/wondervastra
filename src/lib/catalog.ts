@@ -18,7 +18,7 @@ export type ProductCard = {
   price: number; mrp: number; discountPct: number; saleName: string | null; saleBadge: string | null; saleEndsAt: number | null;
   inStock: boolean; totalStock: number; lowStock: boolean; showStockCount: boolean;
   comingSoon: boolean; launchNote: string | null;
-  freeDelivery: boolean; deliveryCharge: number;
+  freeDelivery: boolean; deliveryCharge: number; codAllowed: boolean;
   rating: number; ratingCount: number;
   colors: { name: string; hex: string | null }[]; sizes: string[];
   tags: string[]; featured: boolean; createdAt: number; updatedAt: number;
@@ -44,11 +44,12 @@ export const getActiveCategories = cache(() => memo("categories", async () => {
   const counts = await db.select({ id: products.categoryId, n: sql<number>`count(*)`, onSale: sql<number>`sum(case when ${products.comingSoon} then 0 else 1 end)` })
     .from(products).where(eq(products.status, "active")).groupBy(products.categoryId);
   const map = new Map(counts.map((c) => [c.id, c]));
-  // A category with no live listings never appears, so the store can't look half-empty.
-  // One whose listings are all "Coming soon" still shows, marked as launching, and sorts after the ones you can buy today.
+  // A category with no live listings never appears, so the store can't look half-empty, unless the seller
+  // ticked "Show as Coming soon" (a range launching next). One whose listings are all "Coming soon" also shows
+  // as launching. Either way it sorts after the ones you can buy today, and becomes normal once something is on sale.
   return cats
     .map((c) => ({ ...c, productCount: Number(map.get(c.id)?.n ?? 0), buyableCount: Number(map.get(c.id)?.onSale ?? 0) }))
-    .filter((c) => c.productCount > 0)
+    .filter((c) => c.productCount > 0 || c.comingSoon)
     .map((c) => ({ ...c, comingSoon: c.buyableCount === 0 }))
     .sort((a, b) => Number(a.comingSoon) - Number(b.comingSoon));
 }));
@@ -110,7 +111,7 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
       saleName: sale?.name ?? null, saleBadge: sale?.badge ?? null, saleEndsAt: sale && !isOpenEnded(sale.endsAt) ? sale.endsAt : null,
       inStock: totalStock > 0, totalStock, lowStock: totalStock > 0 && totalStock <= p.lowStockThreshold, showStockCount: p.showStockCount,
       comingSoon: p.comingSoon, launchNote: p.launchNote,
-      freeDelivery: p.deliveryMode === "free", deliveryCharge: p.deliveryMode === "free" ? 0 : p.deliveryCharge,
+      freeDelivery: p.deliveryMode === "free", deliveryCharge: p.deliveryMode === "free" ? 0 : p.deliveryCharge, codAllowed: p.codAllowed,
       rating: r ? Number(r.avg) : 0, ratingCount: r ? Number(r.n) : 0,
       colors: [...colors].map(([name, hex]) => ({ name, hex })),
       sizes: [...new Set(vs.map((v) => v.option1))],

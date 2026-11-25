@@ -2,7 +2,7 @@
 import { SizeChartEditor, type SizeTable } from "./size-chart-editor";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Circle, Loader2, Plus, Star, Trash2, Upload, X } from "lucide-react";
 import { saveProduct } from "@/app/admin/actions";
 import { COLOURS, SIZE_SETS, TYPICAL_HEIGHTS, autoShortDescription, colourHex, presetFor, type SizeSet } from "@/lib/listing-presets";
@@ -57,7 +57,7 @@ function Step({ n, title, hint, children }: { n: number; title: string; hint?: s
   );
 }
 
-export function ProductForm({ initial, categories, brands }: { initial: ProductFormData; categories: { id: string; name: string }[]; brands: { id: string; name: string; isHouse: boolean }[] }) {
+export function ProductForm({ initial, categories, brands, startCategory }: { initial: ProductFormData; categories: { id: string; name: string }[]; brands: { id: string; name: string; isHouse: boolean }[]; /** New listing opened from a category's "Add a listing": pick it, with its sizes and fabric defaults. */ startCategory?: string }) {
   const router = useRouter();
   const [f, setF] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -104,7 +104,17 @@ export function ProductForm({ initial, categories, brands }: { initial: ProductF
       tags: uniq([...tagList(x.tags), ...p.tags]).join(", "),
     }));
     if (!sizes.length && !p.audiences) setSizes([...SIZE_SETS[p.sizes]].filter((s) => s !== FREE));
+    // A new thermal listing starts as pieces: Top and Bottom, with the set offered automatically.
+    if (p.pieces && !initial.id && !colours.length) {
+      setF((x) => ({ ...x, option2Label: "Piece" }));
+      setColours([{ name: "Top", hex: "" }, { name: "Bottom", hex: "" }]);
+    }
   }
+  useEffect(() => {
+    if (startCategory && !initial.id) chooseCategory(startCategory);
+    // Once, when the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   function toggleAudience(tag: string) {
     const on = tags.includes(tag);
     const next = on ? tags.filter((t) => t !== tag) : [...tags, tag];
@@ -140,6 +150,16 @@ export function ProductForm({ initial, categories, brands }: { initial: ProductF
     while (colours.some((c) => c.name === name)) name = compose(`${base} ${n++}`, colour);
     setColours((xs) => [...xs, { name, hex: colour ? colours.find((c) => splitPiece(c.name).colour === colour)?.hex ?? colourHex(colour) : "" }]);
   };
+  /** Colours → pieces: each colour becomes "Top (colour)" (keeping its stock and prices), plus a matching Bottom. */
+  function sellAsPieces() {
+    set("option2Label", "Piece");
+    if (!colours.length) { setColours([{ name: "Top", hex: "" }, { name: "Bottom", hex: "" }]); return; }
+    for (const c of colours) renameOption(c.name, { name: compose("Top", c.name), hex: c.hex });
+    const first = colours[0];
+    setColours((xs) => [...xs, { name: compose("Bottom", first.name), hex: first.hex }]);
+  }
+  /** Pieces → colours: only from an empty piece list, so no stock or prices are lost. */
+  function sellByColour() { set("option2Label", "Colour"); setColours([]); }
   const setPrice = (sz: string, c: string, field: "price" | "mrp", v: string) =>
     setMeta((x) => ({ ...x, [key(sz, c)]: { ...(x[key(sz, c)] ?? { sku: "", price: "", mrp: "", minPrice: "" }), [field]: v } }));
   const fillDown = (c: string, field: "price" | "mrp") => {
@@ -348,11 +368,16 @@ export function ProductForm({ initial, categories, brands }: { initial: ProductF
                 {!colours.some((c) => isTop(c.name)) && <button type="button" className="btn btn-white btn-sm" onClick={() => addPiece("Top")}><Plus size={14} aria-hidden /> Top</button>}
                 {!bottomPiece && <button type="button" className="btn btn-white btn-sm" onClick={() => addPiece("Bottom")}><Plus size={14} aria-hidden /> Bottom</button>}
                 <button type="button" className="btn btn-white btn-sm" onClick={() => addPiece("Top, V-neck")}><Plus size={14} aria-hidden /> Another top style</button>
+                {!colours.length && <button type="button" className="btn btn-white btn-sm" onClick={sellByColour}>Sell by colour instead</button>}
               </div>
               {customerSees.length > 0 && <p className="mt-3 rounded-sm bg-sand-soft p-2.5 text-sm" data-testid="customer-sees"><b>Customers will see:</b> {customerSees.join(" · ")}</p>}
             </fieldset>
           ) : (
           <fieldset className="mt-4">
+              <div className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border p-3 ${preset.pieces ? "border-ink bg-sand-soft" : "border-line"}`} data-testid="pieces-switch">
+                <span className="text-sm"><b className="block">Selling a top, a bottom and a set?</b><span className="text-ink-soft">For thermals and other two-piece wear. Customers choose Top, Bottom or Set (top + bottom).{colours.length > 0 ? " The colours you picked carry over, with their stock and prices." : ""}</span></span>
+                <button type="button" className="btn btn-ink btn-sm" onClick={sellAsPieces}>Sell as pieces: Top, Bottom &amp; Set</button>
+              </div>
               <legend className="label">{f.option2Label}s</legend>
               <div className="flex flex-wrap gap-2">
                 {colourChoices.map((c) => <Chip key={c.name} swatch={c.hex} on={colours.some((x) => x.name === c.name)} onClick={() => toggleColour(c)}>{c.name}</Chip>)}

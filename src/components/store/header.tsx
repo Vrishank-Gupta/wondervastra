@@ -68,10 +68,14 @@ type NavCat = { name: string; slug: string; comingSoon?: boolean };
 function AnnouncementBar({ items, winter = false, sale = false }: { items: string[]; winter?: boolean; sale?: boolean }) {
   if (!items.length) return null;
   const run = [...items, ...items, ...items];
+  // A steady, readable pace (about 60 px a second) however many messages there are: each 11px capital with its
+  // letter-spacing is roughly 9px wide, and each message adds about 54px of gap and separator.
+  const width = run.reduce((a, t) => a + t.length * 9 + 54, 0);
+  const duration = `${Math.round(width / 60)}s`;
   return (
     <div className={`overflow-hidden py-2 text-white no-print ${sale ? "bg-[#E3202A]" : "bg-ink"}`} role="region" aria-label="Offers">
       <ul className="sr-only">{items.map((t) => <li key={t}>{t}</li>)}</ul>
-      <div className="marquee flex w-max" aria-hidden>
+      <div className="marquee flex w-max" aria-hidden style={{ animationDuration: duration }}>
         {[0, 1].map((half) => (
           <div key={half} className="flex shrink-0">
             {run.map((t, i) => <span key={i} className="flex items-center gap-6 pr-6 text-[11px] font-bold tracking-[0.12em] whitespace-nowrap uppercase">{t}{sale ? <span className="size-1.5 rounded-full bg-[#FFC83A]" /> : winter ? <Snowflake size={12} strokeWidth={2} className="text-white/70" /> : <span className="size-1 rounded-full bg-madder" />}</span>)}
@@ -102,6 +106,7 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
             <Link href="/shop" className={navLink(pathname === "/shop")}>Shop all</Link>
             <Link href="/brands" className={navLink(pathname.startsWith("/brands"))}>Brands</Link>
             {categories.filter((c) => !c.comingSoon).slice(0, 2).map((c) => <Link key={c.slug} href={`/c/${c.slug}`} className={navLink(pathname === `/c/${c.slug}`)}>{c.name}</Link>)}
+            {categories.filter((c) => c.comingSoon).slice(0, 1).map((c) => <Link key={c.slug} href={`/c/${c.slug}`} className={`${navLink(pathname === `/c/${c.slug}`)} hidden items-center gap-1.5 2xl:inline-flex`}>{c.name}<span className="bg-gold-light px-1 py-0.5 text-[10px] leading-none text-wine">Soon</span></Link>)}
             <Link href="/family-pack" className={navLink(pathname === "/family-pack")}>Family pack</Link>
             {sale
               ? <Link href="/sale" className="shrink-0 whitespace-nowrap bg-[#E3202A] px-2.5 py-1.5 text-[12px] font-bold tracking-[0.08em] text-white uppercase hover:bg-[#4A1420]" title={sale}>Sale</Link>

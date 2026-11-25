@@ -45,6 +45,8 @@ export type CategoryPreset = {
   /** Kids' categories ask who it's for; the answer becomes a tag that drives the Baby/Boys/Girls shortcuts. */
   audiences?: Audience[];
   names: string[];
+  /** Thermals sell as pieces (Top, Bottom) with a Top + Bottom set offered automatically, not as plain colours. */
+  pieces?: boolean;
   material: string;
   care: string;
   hsn: string;
@@ -58,18 +60,18 @@ export function presetFor(categoryName: string): CategoryPreset {
   const thermal = n.includes("thermal");
   if (n.includes("kid") || n.includes("baby") || n.includes("child")) {
     return {
-      kind: "kids", sizes: "kids",
+      kind: "kids", sizes: "kids", pieces: thermal,
       audiences: [{ tag: "boys", label: "Boys", sizes: "kids" }, { tag: "girls", label: "Girls", sizes: "kids" }],
       names: thermal ? ["Thermal Set", "Thermal Top", "Thermal Bottom", "Thermal Top Full Sleeve", "Thermal Bodysuit"] : ["Vest", "Set", "Top"],
       material: thermal ? "Soft cotton blend, brushed inside for warmth" : "Soft cotton", care: THERMAL_CARE, hsn: "6111", tags: thermal ? ["kids", "winter"] : ["kids"],
     };
   }
   if (n.includes("women") || n.includes("ladies")) {
-    return { kind: "women", sizes: "women", names: thermal ? ["Thermal Top", "Thermal Leggings", "Thermal Set"] : ["Camisole", "Slip"], material: "Cotton blend", care: THERMAL_CARE, hsn: "6108", tags: thermal ? ["winter"] : [] };
+    return { kind: "women", sizes: "women", pieces: thermal, names: thermal ? ["Thermal Top", "Thermal Leggings", "Thermal Set"] : ["Camisole", "Slip"], material: "Cotton blend", care: THERMAL_CARE, hsn: "6108", tags: thermal ? ["winter"] : [] };
   }
   if (n.includes("men")) {
     return {
-      kind: "men", sizes: "men",
+      kind: "men", sizes: "men", pieces: thermal,
       names: thermal ? ["Thermal Top Full Sleeve", "Thermal Bottom", "Thermal Set, Top & Bottom", "High Neck Thermal Top"] : ["Cotton Vest", "Brief", "Trunk"],
       material: thermal ? "Cotton blend, brushed inside for warmth" : "Combed cotton", care: THERMAL_CARE, hsn: "6107", tags: thermal ? ["winter"] : [],
     };

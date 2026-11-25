@@ -68,7 +68,7 @@ export function productFaq(p: GuideProduct, s: StoreSettings, opts: { returnable
   if (set && pieceKinds.length) out.push({ q: "Can I buy just the top or just the bottom?", a: `Yes. You can buy ${list(pieceKinds.map((k) => k.replace(/\s*\(.*\)$/, "").toLowerCase()))} on its own, or both together as a set.` });
   if (p.material) out.push({ q: "What is it made of?", a: `${p.material.replace(/\.$/, "")}.${p.features.length ? ` ${brand} lists these features: ${p.features.slice(0, 6).join("; ").toLowerCase()}.` : ""}` });
   if (p.care) out.push({ q: "How do I wash it?", a: p.care });
-  out.push({ q: "How fast is delivery?", a: `Delivery is free on every order across ${areaPhrase(s)}. Orders usually arrive in ${s.deliveryDaysMin}–${s.deliveryDaysMax} days; enter your pincode on this page to see your date.` });
+  out.push({ q: "How fast is delivery?", a: `${s.dispatchDays <= 1 ? `It ships within ${s.dispatchDays === 0 ? "the same day" : "24 hours"}. ` : ""}Delivery is free on every order across ${areaPhrase(s)}. Orders usually arrive in ${s.deliveryDaysMin}–${s.deliveryDaysMax} days; enter your pincode on this page to see your date.` });
   out.push(opts.returnable
     ? { q: "Can I return it?", a: `Yes, within ${s.returnWindowDays} days of delivery if it's unused and unwashed, with its tags and packaging. Pickup is free once the return is approved.` }
     : { q: "Can I return it?", a: "This item can't be returned. If it arrives damaged or wrong, contact us with photos and we'll sort it out." });

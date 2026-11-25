@@ -115,3 +115,8 @@ body { background: var(--color-ivory); color: var(--color-ink); font-family: var
 @media (prefers-reduced-motion: reduce) {
   .wv-flash, .wv-wiggle, .wv-wiggle-r, .wv-spin, .wv-ring, .wv-tick, .wv-burst, .marquee-fast { animation: none; }
 }
+
+/* Promises on product cards (lib/perks.ts), switched on by <main data-ship24 data-cod> in the store layout. */
+.perk-line, .perk-ship, .perk-cod { display: none; }
+[data-ship24] .perk-ship, [data-cod] .perk-cod { display: inline-flex; }
+[data-ship24] .perk-line, [data-cod] .perk-line { display: flex; }

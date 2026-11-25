@@ -57,6 +57,7 @@ export default function CartPage() {
             {quote?.minimumIssue
               ? <p role="alert" data-testid="minimum-issue" className="rounded-sm bg-clay-soft p-3 text-sm font-medium">{quote.minimumIssue}</p>
               : <Link href="/checkout" className="btn btn-primary w-full text-lg">Proceed to checkout</Link>}
+            <p className="text-center text-xs text-ink-soft" data-testid="cart-reassurance">Secure checkout<span className="perk-cod">&nbsp;· Cash on delivery</span><span className="perk-ship">&nbsp;· Ships in 24 hrs</span> · Free return pickup</p>
             <p className="text-center text-xs text-ink-soft">No account needed · Track your order anytime</p>
             <div className="border-t border-line pt-3"><p className="mb-2 text-xs text-ink-soft">Someone else paying? Send them this cart.</p><ShareCart total={quote?.total ?? null} /></div>
           </div>

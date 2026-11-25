@@ -3,6 +3,8 @@ import { abs, breadcrumbs, faqPage, JsonLd, returnPolicy, shippingDetails } from
 import { guideProducts } from "@/lib/guides";
 import { metaDescription, productFaq } from "@/lib/product-facts";
 import { activePromo } from "@/lib/promo";
+import { business } from "@/lib/business";
+import { ShopWithConfidence } from "@/components/store/trust";
 import { capabilities } from "@/lib/capabilities";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -108,7 +110,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
         variants={variants}
         rating={{ avg, count: reviews.length }}
         wished={wished.includes(p.id)}
-        settings={{ codEnabled: settings.codEnabled, onlinePayments: capabilities().onlinePayments, dispatchDays: settings.dispatchDays, deliveryDaysMin: settings.deliveryDaysMin, deliveryDaysMax: settings.deliveryDaysMax, returnWindowDays: settings.returnWindowDays, deliveryArea: areaLabel(settings), areaRestricted: Boolean(settings.deliveryPincodes.trim()) }}
+        settings={{ codEnabled: settings.codEnabled, codFee: settings.codFee, codMaxOrder: settings.codMaxOrder, seller: (() => { const b = business(settings); return { name: b.name, place: b.address, phone: b.phone, tel: b.tel }; })(), onlinePayments: capabilities().onlinePayments, dispatchDays: settings.dispatchDays, deliveryDaysMin: settings.deliveryDaysMin, deliveryDaysMax: settings.deliveryDaysMax, returnWindowDays: settings.returnWindowDays, deliveryArea: areaLabel(settings), areaRestricted: Boolean(settings.deliveryPincodes.trim()) }}
         tiers={offerTiers(offers)}
         promo={(() => { const x = activePromo(); return x ? { name: x.name, endsAt: x.endsAt, ends: x.ends } : null; })()}
         initial={{ size: typeof sp.size === "string" ? sp.size : undefined, pick: typeof sp.pick === "string" ? sp.pick : undefined }}
@@ -146,6 +148,8 @@ export default async function ProductPage({ params, searchParams }: Props) {
           </div>
         </section>
       )}
+
+      {!p.comingSoon && <ShopWithConfidence settings={settings} brands={brand && !brand.isHouse ? [brand.name] : []} compact />}
 
       {related.length > 0 && (
         <section className="mt-12">
