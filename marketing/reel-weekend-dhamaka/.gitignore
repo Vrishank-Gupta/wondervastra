@@ -1,0 +1,4 @@
+# Rebuilt by `python3 music.py && node render.mjs`; kept out of git for size.
+*.mp4
+*.wav
+frames/

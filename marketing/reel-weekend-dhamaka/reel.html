@@ -1,0 +1,262 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Weekend Dhamaka reel</title>
+<!--
+  The Weekend Dhamaka Instagram reel, as an animation page: 1080x1920, 20 s, 8 scenes of one bar (2.5 s) each at
+  96 BPM (music.py). render(t) draws the frame at time t; render.mjs steps it at 30 fps and ffmpeg joins
+  the frames with the music. Open in a browser and add ?play to preview it in real time.
+  Key text stays between y=220 and y=1500: Instagram covers the top with its header and the bottom with
+  the caption and the ad's call-to-action button.
+-->
+<style>
+@font-face { font-family: "Archivo"; src: url("../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+:root { --y: #FFC83A; --o: #FF9A1A; --r: #E3202A; --m: #4A1420; --cream: #FFF3B0; --wine: #2A0E16; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: #000; }
+#stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: "Archivo", sans-serif; }
+#bg { position: absolute; left: 50%; top: 42%; width: 3200px; height: 3200px; margin: -1600px 0 0 -1600px; }
+#glow { position: absolute; inset: 0; pointer-events: none; }
+#content { position: absolute; inset: 0; transform-origin: 50% 45%; }
+.scene { position: absolute; inset: 0; display: none; }
+.a { position: absolute; will-change: transform, opacity; }
+.d { font-weight: 900; font-stretch: 70%; text-transform: uppercase; line-height: 0.84; letter-spacing: -0.01em; }
+.c { left: 0; right: 0; text-align: center; }
+.shadow-m { text-shadow: 5px 5px 0 #fff, 12px 12px 0 var(--m); }
+.shadow-d { text-shadow: 8px 8px 0 rgba(0,0,0,.35); }
+.pill { display: inline-flex; align-items: center; gap: 22px; padding: 18px 40px; font-weight: 900; font-stretch: 85%; text-transform: uppercase; letter-spacing: .06em; }
+.card { background: #fff; box-shadow: 14px 14px 0 var(--m); padding: 26px 40px 30px; }
+.pol { background: #fff; padding: 16px 16px 70px; box-shadow: 16px 16px 0 var(--m); }
+.pol img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pol span { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-weight: 800; font-stretch: 85%; font-size: 36px; color: var(--m); text-transform: uppercase; letter-spacing: .04em; }
+.burst { clip-path: polygon(50% 0%, 61% 13%, 77% 6%, 79% 22%, 95% 25%, 88% 40%, 100% 50%, 88% 60%, 95% 75%, 79% 78%, 77% 94%, 61% 87%, 50% 100%, 39% 87%, 23% 94%, 21% 78%, 5% 75%, 12% 60%, 0% 50%, 12% 40%, 5% 25%, 21% 22%, 23% 6%, 39% 13%); display: grid; place-items: center; text-align: center; }
+.circle { border-radius: 50%; display: grid; place-items: center; text-align: center; border: 10px solid #fff; box-shadow: 0 18px 40px rgba(0,0,0,.3); }
+.strike { position: absolute; left: -6%; top: 46%; height: 18px; background: var(--r); transform-origin: left center; }
+.dot { width: 34px; height: 34px; border-radius: 50%; background: var(--r); display: inline-block; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg"></div>
+  <div id="glow"></div>
+  <div id="content">
+
+    <!-- 1. HOOK -->
+    <section class="scene" id="s1">
+      <div class="a c d" id="s1a" style="top:250px;font-size:84px;color:var(--y);letter-spacing:.04em">Delhi NCR,</div>
+      <div class="a c d" id="s1b" style="top:350px;font-size:200px;color:#fff">Stop paying</div>
+      <div class="a c d shadow-m" id="s1c" style="top:540px;font-size:400px;color:var(--r)">MRP!</div>
+      <div class="a" id="s1d" style="left:110px;top:960px;width:700px">
+        <div class="card" style="text-align:center"><div class="d" style="font-size:52px;color:var(--m);font-stretch:85%">Men's thermal set</div><div class="d" style="font-size:118px;color:var(--m);margin-top:12px;position:relative;display:inline-block;white-space:nowrap">MRP ₹1,050<div class="strike" id="s1strike" style="width:112%"></div></div></div>
+      </div>
+      <div class="a circle" id="s1e" style="left:600px;top:1110px;width:400px;height:400px;background:var(--y);border-color:var(--r)">
+        <div><div class="d" style="font-size:54px;color:var(--m)">Now</div><div class="d" style="font-size:150px;color:var(--r)">₹710</div></div>
+      </div>
+    </section>
+
+    <!-- 2. TITLE -->
+    <section class="scene" id="s2">
+      <div class="a c" id="s2a" style="top:270px;font-size:42px;font-weight:800;letter-spacing:.42em;color:var(--m)">WONDERVASTRA PRESENTS</div>
+      <div class="a c d" id="s2b" style="top:360px;font-size:232px;color:var(--m)">Weekend</div>
+      <div class="a c d shadow-m" id="s2c" style="top:590px;font-size:238px;color:var(--r);white-space:nowrap"></div>
+      <div class="a c" id="s2d" style="top:900px"><span class="pill" style="background:var(--m);color:#fff;font-size:76px"><span class="dot" id="s2dot"></span>Sale is live</span></div>
+      <div class="a circle" id="s2e" style="left:640px;top:1170px;width:330px;height:330px;background:var(--r)">
+        <div><div class="d" style="font-size:120px;color:#fff">100%</div><div class="d" style="font-size:52px;color:#fff;font-stretch:90%">Original</div></div>
+      </div>
+      <div class="a d" id="s2f" style="left:90px;top:1250px;font-size:64px;color:var(--m);font-stretch:85%;line-height:1.05">Amul<br>Dollar<br>Lux</div>
+    </section>
+
+    <!-- 3. KIDS -->
+    <section class="scene" id="s3">
+      <div class="a pol" id="s3a" style="left:390px;top:230px;width:600px;height:800px"><img src="assets/kid-boy.jpg" style="object-position:50% 20%" alt=""><span>Dollar Ultra kids'</span></div>
+      <div class="a pol" id="s3b" style="left:60px;top:520px;width:400px;height:480px"><img src="assets/amul-comfy-kids-thermal-warmer-v-neck-1.jpg" alt=""><span>Amul Comfy kids'</span></div>
+      <div class="a" id="s3c" style="left:70px;top:1080px"><span class="pill" style="background:var(--m);color:#fff;font-size:60px">Kids' sets from</span></div>
+      <div class="a card" id="s3d" style="left:70px;top:1190px;width:560px;text-align:center"><div class="d" style="font-size:230px;color:var(--r)">₹420</div><div style="font-size:46px;font-weight:700;color:#555;margin-top:6px">MRP <s>₹506</s></div></div>
+      <div class="a burst" id="s3e" style="left:680px;top:1110px;width:340px;height:340px;background:var(--cream)"><div><div class="d" style="font-size:58px;color:var(--m)">Ages</div><div class="d" style="font-size:120px;color:var(--r)">2–11</div></div></div>
+    </section>
+
+    <!-- 4. MEN -->
+    <section class="scene" id="s4">
+      <div class="a pol" id="s4a" style="left:70px;top:230px;width:540px;height:760px"><img src="assets/dollar-ultra-mens-thermal-warmer-1.jpg" style="object-position:50% 20%" alt=""><span>Dollar Ultra</span></div>
+      <div class="a pol" id="s4b" style="left:560px;top:380px;width:450px;height:620px"><img src="assets/lux-inferno-mens-thermal-warmer-2.jpg" style="object-position:50% 15%" alt=""><span>Lux Inferno</span></div>
+      <div class="a" id="s4c" style="left:70px;top:1080px"><span class="pill" style="background:var(--y);color:var(--m);font-size:60px">Men's sets from</span></div>
+      <div class="a card" id="s4d" style="left:70px;top:1190px;width:560px;text-align:center"><div class="d" style="font-size:230px;color:var(--r)">₹710</div><div style="font-size:46px;font-weight:700;color:#555;margin-top:6px">MRP <s>₹1,050</s></div></div>
+      <div class="a circle" id="s4e" style="left:680px;top:1130px;width:320px;height:320px;background:var(--r)"><div><div class="d" style="font-size:58px;color:#fff;font-stretch:85%">Sizes</div><div class="d" style="font-size:108px;color:#fff">S–XXL</div></div></div>
+    </section>
+
+    <!-- 5. DISCOUNT -->
+    <section class="scene" id="s5">
+      <div class="a burst" id="s5a" style="left:110px;top:230px;width:860px;height:860px;background:var(--cream)">
+        <div><div class="d" style="font-size:110px;color:var(--m)">Up to</div><div class="d" id="s5num" style="font-size:340px;color:var(--r)">32%</div><div class="d" style="font-size:130px;color:var(--m)">off MRP</div></div>
+      </div>
+      <div class="a c" id="s5b" style="top:1120px"><span class="pill d" style="background:var(--m);color:var(--y);font-size:120px;font-stretch:70%;letter-spacing:0;padding:24px 50px">+ Extra 7% off</span></div>
+      <div class="a c" id="s5c" style="top:1320px;display:flex;justify-content:center;gap:18px"></div>
+    </section>
+
+    <!-- 6. FAMILY -->
+    <section class="scene" id="s6">
+      <div class="a c d" id="s6a" style="top:240px;font-size:170px;color:var(--m)">Whole family.</div>
+      <div class="a c d shadow-m" id="s6b" style="top:400px;font-size:190px;color:var(--r)">One order.</div>
+      <div class="a pol" id="s6p0" style="left:80px;top:640px;width:440px;height:400px;padding-bottom:16px"><img src="assets/kid-boy.jpg" style="object-position:50% 12%" alt=""></div>
+      <div class="a pol" id="s6p1" style="left:560px;top:620px;width:440px;height:400px;padding-bottom:16px"><img src="assets/dollar-ultra-mens-thermal-warmer-2.jpg" style="object-position:50% 25%" alt=""></div>
+      <div class="a pol" id="s6p2" style="left:80px;top:1060px;width:440px;height:330px;padding-bottom:16px"><img src="assets/amul-comfy-kids-thermal-warmer-v-neck-1.jpg" alt=""></div>
+      <div class="a pol" id="s6p3" style="left:560px;top:1040px;width:440px;height:350px;padding-bottom:16px"><img src="assets/amul-comfy-mens-thermal-warmer-round-neck-2.jpg" style="object-position:50% 20%" alt=""></div>
+      <div class="a c" id="s6c" style="top:1405px"><span class="pill" style="background:var(--r);color:#fff;font-size:54px">Mix any sizes &amp; brands</span></div>
+    </section>
+
+    <!-- 7. TRUST -->
+    <section class="scene" id="s7">
+      <div class="a" id="s7a" style="left:90px;top:270px;width:900px;background:var(--r);color:#fff;padding:40px 50px;box-shadow:14px 14px 0 var(--m)"><div class="d" style="font-size:150px">100% Original</div><div style="font-size:42px;font-weight:700;margin-top:14px;white-space:nowrap">Bought direct from Amul, Dollar &amp; Lux</div></div>
+      <div class="a" id="s7b" style="left:90px;top:660px;width:900px;background:var(--m);color:#fff;padding:40px 50px;box-shadow:14px 14px 0 var(--r)"><div class="d" style="font-size:150px">Free delivery</div><div style="font-size:46px;font-weight:700;margin-top:14px">Across Delhi NCR, in 3–5 days</div></div>
+      <div class="a" id="s7c" style="left:90px;top:1050px;width:900px;background:#fff;color:var(--m);padding:40px 50px;box-shadow:14px 14px 0 var(--m)"><div class="d" style="font-size:150px;color:var(--r)">Below MRP</div><div style="font-size:46px;font-weight:700;margin-top:14px">On every piece, all taxes included</div></div>
+    </section>
+
+    <!-- 8. CTA -->
+    <section class="scene" id="s8">
+      <div class="a c" id="s8a" style="top:170px"><img src="assets/logo-transparent.png" style="width:380px" alt="WonderVastra"></div>
+      <div class="a c d" id="s8b" style="top:540px;font-size:100px;color:#fff">Sale ends</div>
+      <div class="a c d" id="s8c" style="top:640px;font-size:150px;color:var(--y);line-height:.86">Sunday<br>midnight</div>
+      <div class="a c" id="s8d" style="top:965px"><span class="pill d" style="background:var(--r);color:#fff;font-size:140px;font-stretch:70%;letter-spacing:.01em;padding:30px 80px;box-shadow:0 0 0 10px #fff">Shop now</span></div>
+      <div class="a c d" id="s8e" style="top:1205px;font-size:96px;color:var(--cream);text-transform:lowercase;font-stretch:85%">wondervastra.in</div>
+      <div class="a c" id="s8f" style="top:1320px;font-size:44px;font-weight:700;color:#fff;opacity:.9">Free delivery · Delhi NCR · 100% original</div>
+      <div class="a c d" id="s8g" style="top:1395px;font-size:90px;color:var(--y)">▼</div>
+    </section>
+  </div>
+  <div id="flash"></div>
+</div>
+<script>
+const BEAT = 60 / 96, BAR = 4 * BEAT, LEN = 8 * BAR;
+const $ = (id) => document.getElementById(id);
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const p = (t, a, d) => clamp((t - a) / d);
+const ease = {
+  expo: (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)),
+  back: (x) => { const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+  elastic: (x) => (x === 0 || x === 1 ? x : Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * (2 * Math.PI) / 3) + 1),
+};
+const lerp = (a, b, k) => a + (b - a) * k;
+function T(el, { x = 0, y = 0, s = 1, r = 0, o = 1 } = {}) {
+  el.style.transform = `translate(${x}px, ${y}px) rotate(${r}deg) scale(${s})`;
+  el.style.opacity = o;
+}
+// Common entrances, all on a local scene clock st.
+const slam = (el, st, at, { from = 2.6, r0 = 0, r = 0, d = 0.22 } = {}) => { const k = ease.expo(p(st, at, d)); T(el, { s: lerp(from, 1, k), r: lerp(r0, r, k), o: st < at ? 0 : Math.min(1, (st - at) / 0.05) }); };
+const pop = (el, st, at, { r = 0, d = 0.35, extra = {} } = {}) => { const k = ease.back(p(st, at, d)); T(el, { s: Math.max(0, k), r, o: st < at ? 0 : 1, ...extra }); };
+const fly = (el, st, at, { dx = 0, dy = 0, r0 = 0, r = 0, d = 0.32 } = {}) => { const k = ease.expo(p(st, at, d)); T(el, { x: lerp(dx, 0, k), y: lerp(dy, 0, k), r: lerp(r0, r, k), o: st < at ? 0 : 1 }); };
+const wig = (st, f = 1, amp = 2.5) => Math.sin(st * Math.PI * 2 / BEAT * f) * amp;
+
+// Background per scene: [ray colour 1, ray colour 2, glow].
+const BG = [
+  ["#4A1420", "#5E1A2A", "rgba(227,32,42,.45)"],
+  ["#FFC83A", "#FFB21A", "rgba(255,246,200,.95)"],
+  ["#FFC83A", "#FF9A1A", "rgba(255,246,200,.9)"],
+  ["#4A1420", "#3A0F19", "rgba(227,32,42,.55)"],
+  ["#E3202A", "#C8141E", "rgba(255,200,58,.55)"],
+  ["#FFC83A", "#FFB21A", "rgba(255,246,200,.95)"],
+  ["#FFF3B0", "#FFE27A", "rgba(255,255,255,.9)"],
+  ["#2A0E16", "#3A121D", "rgba(227,32,42,.5)"],
+];
+
+// DHAMAKA as separate letters, so they can drop in one by one.
+$("s2c").innerHTML = [..."DHAMAKA"].map((ch, i) => `<span class="dl" style="display:inline-block" id="dl${i}">${ch}</span>`).join("");
+$("s5c").innerHTML = [["3", "3%"], ["4", "4%"], ["5", "5%"], ["7", "7%"]].map(([n, d], i) => `<div id="chip${i}" class="a" style="position:relative;background:#fff;box-shadow:8px 8px 0 var(--m);padding:16px 22px;text-align:center"><div class="d" style="font-size:46px;color:var(--m);font-stretch:85%">Buy ${n}</div><div class="d" style="font-size:96px;color:var(--r)">${d}</div></div>`).join("");
+
+const scenes = [
+  (st) => { // HOOK
+    slam($("s1a"), st, 0, { from: 1.8 });
+    slam($("s1b"), st, 0.08, { from: 2.4 });
+    slam($("s1c"), st, 0.35, { from: 3.2, r0: -12, r: -3 });
+    fly($("s1d"), st, 0.67, { dy: 700, r0: 12, r: -6 });
+    $("s1strike").style.transform = `rotate(-5deg) scaleX(${ease.expo(p(st, 1.09, 0.16))})`;
+    slam($("s1e"), st, 1.49, { from: 3, r0: 40, r: -12, d: 0.2 });
+  },
+  (st) => { // TITLE
+    T($("s2a"), { o: p(st, 0, 0.2), y: lerp(-30, 0, ease.expo(p(st, 0, 0.3))) });
+    fly($("s2b"), st, 0, { dx: -1200, d: 0.3 });
+    for (let i = 0; i < 7; i++) {
+      const k = ease.back(p(st, 0.32 + i * 0.07, 0.3));
+      T($("dl" + i), { y: lerp(-900, 0, k), r: lerp(-25, 0, k), o: st < 0.32 + i * 0.07 ? 0 : 1 });
+    }
+    pop($("s2d"), st, 1.25);
+    $("s2dot").style.opacity = Math.floor(st / (BEAT / 2)) % 2 ? 0.25 : 1;
+    const k = ease.back(p(st, 1.56, 0.4));
+    T($("s2e"), { s: Math.max(0, k), r: lerp(-220, -12, ease.expo(p(st, 1.56, 0.4))) + (st > 2.13 ? wig(st, 0.5, 4) : 0), o: st < 1.56 ? 0 : 1 });
+    fly($("s2f"), st, 1.73, { dx: -500 });
+  },
+  (st) => { // KIDS
+    fly($("s3a"), st, 0, { dx: 900, r0: 25, r: 4 });
+    fly($("s3b"), st, 0.16, { dx: -800, r0: -25, r: -8 });
+    fly($("s3c"), st, 0.6, { dx: -700 });
+    pop($("s3d"), st, 0.8, { r: st > 1.27 ? wig(st, 0.5, 2.5) - 2 : -2 });
+    pop($("s3e"), st, 1.25, { r: 10 + (st > 1.73 ? wig(st, 0.5, 8) : 0) });
+  },
+  (st) => { // MEN
+    fly($("s4a"), st, 0, { dx: -900, r0: -25, r: -4 });
+    fly($("s4b"), st, 0.16, { dx: 900, r0: 25, r: 6 });
+    fly($("s4c"), st, 0.6, { dx: -700 });
+    pop($("s4d"), st, 0.8, { r: st > 1.27 ? wig(st, 0.5, 2.5) + 2 : 2 });
+    pop($("s4e"), st, 1.25, { r: -10 + (st > 1.73 ? wig(st, 0.5, 8) : 0) });
+  },
+  (st) => { // DISCOUNT
+    const k = ease.back(p(st, 0, 0.4));
+    T($("s5a"), { s: Math.max(0, k) * (1 + 0.03 * Math.sin(st * 9)), r: lerp(-90, 0, ease.expo(p(st, 0, 0.45))) + Math.sin(st * 2) * 3 });
+    $("s5num").textContent = Math.round(32 * ease.expo(p(st, 0.16, 0.5))) + "%";
+    fly($("s5b"), st, 0.93, { dx: 1100, r0: 0, r: -3 });
+    for (let i = 0; i < 4; i++) pop($("chip" + i), st, 1.25 + i * BEAT / 2, { r: i % 2 ? 4 : -4 });
+  },
+  (st) => { // FAMILY
+    slam($("s6a"), st, 0, { from: 2 });
+    slam($("s6b"), st, 0.21, { from: 2.6, r0: -8, r: -2 });
+    const dirs = [[-900, 200, -20, -4], [900, 200, 20, 3], [-900, 600, -20, 3], [900, 600, 20, -3]];
+    for (let i = 0; i < 4; i++) { const [dx, dy, r0, r] = dirs[i]; fly($("s6p" + i), st, 0.47 + i * BEAT / 2, { dx, dy, r0, r, d: 0.28 }); }
+    pop($("s6c"), st, 1.87);
+  },
+  (st) => { // TRUST
+    slam($("s7a"), st, 0.03, { from: 1.7, r0: -6, r: -2 });
+    slam($("s7b"), st, 0.03 + BEAT, { from: 1.7, r0: 6, r: 2 });
+    slam($("s7c"), st, 0.03 + 2 * BEAT, { from: 1.7, r0: -6, r: -1.5 });
+  },
+  (st) => { // CTA
+    const lk = ease.expo(p(st, 0, 0.35));
+    T($("s8a"), { s: lerp(0.6, 1, lk), o: lk });
+    slam($("s8b"), st, 0.27, { from: 2 });
+    slam($("s8c"), st, 0.53, { from: 2.6 });
+    if (st > 1.2) $("s8c").style.opacity = Math.floor(st / (BEAT / 2)) % 2 ? 0.35 : 1;
+    const beatPulse = 1 + 0.07 * Math.exp(-((st % BEAT) / BEAT) * 6);
+    const bk = ease.back(p(st, 0.93, 0.35));
+    T($("s8d"), { s: Math.max(0, bk) * (st > 1.4 ? beatPulse : 1), o: st < 0.93 ? 0 : 1 });
+    fly($("s8e"), st, 1.2, { dy: 200 });
+    T($("s8f"), { o: p(st, 1.4, 0.2) * 0.9 });
+    T($("s8g"), { y: Math.abs(Math.sin(st * Math.PI / BEAT)) * 30, o: p(st, 1.47, 0.15) });
+  },
+];
+
+function render(t) {
+  t = Math.max(0, Math.min(LEN - 1e-6, t));
+  const i = Math.min(7, Math.floor(t / BAR)), st = t - i * BAR;
+  document.querySelectorAll(".scene").forEach((s, j) => (s.style.display = j === i ? "block" : "none"));
+  const [c1, c2, glow] = BG[i];
+  const bg = $("bg");
+  bg.style.background = `repeating-conic-gradient(from 0deg, ${c1} 0deg 9deg, ${c2} 9deg 18deg)`;
+  bg.style.transform = `rotate(${t * 7}deg)`;
+  $("glow").style.background = `radial-gradient(circle at 50% 42%, ${glow}, rgba(0,0,0,0) 55%)`;
+  scenes[i](st);
+  // Every beat nudges the frame; every bar line gets a flash and a shake.
+  const bp = (t % BEAT) / BEAT;
+  const shake = Math.exp(-st * 18) * 7;
+  $("content").style.transform = `translate(${Math.sin(t * 90) * shake}px, ${Math.cos(t * 77) * shake}px) scale(${1 + 0.012 * Math.exp(-bp * 8)})`;
+  $("flash").style.opacity = i === 0 && st < 0.03 ? 0 : Math.max(0, 0.45 - st * 5);
+}
+window.render = render;
+window.LEN = LEN;
+
+if (location.search.includes("play")) {
+  const t0 = performance.now();
+  const loop = () => { render(((performance.now() - t0) / 1000) % LEN); requestAnimationFrame(loop); };
+  loop();
+} else render(0.9);
+</script>
+</body>
+</html>
