@@ -52,6 +52,11 @@ describe("weekend campaign dates", () => {
     // Sunday 22 Nov 2026, 11:59 pm IST is still on; Monday 00:00 IST is off.
     expect(activePromo(Date.parse("2026-11-22T23:59:00+05:30"))).not.toBeNull();
     expect(activePromo(Date.parse("2026-11-23T00:00:00+05:30"))).toBeNull();
+    // Run again the next weekend: off on Thursday 26, on Friday 27 to Sunday 29, off on Monday 30.
+    expect(activePromo(Date.parse("2026-11-26T23:59:00+05:30"))).toBeNull();
+    expect(activePromo(Date.parse("2026-11-27T00:00:00+05:30"))?.name).toBe("Weekend Dhamaka");
+    expect(activePromo(Date.parse("2026-11-29T23:59:00+05:30"))).not.toBeNull();
+    expect(activePromo(Date.parse("2026-11-30T00:00:00+05:30"))).toBeNull();
   });
   it("quotes the cheapest in-stock set in each range and the best extra discount", () => {
     const cards = [
@@ -59,7 +64,7 @@ describe("weekend campaign dates", () => {
       { categorySlug: "kids-thermals", price: 30000, inStock: false },
       { categorySlug: "mens-thermals", price: 71000, inStock: true },
     ];
-    expect(promoFacts(cards, "7% off")).toEqual({ kidsFrom: 42000, menFrom: 71000, extra: "7%" });
-    expect(promoFacts([], null)).toEqual({ kidsFrom: null, menFrom: null, extra: null });
+    expect(promoFacts(cards, "7% off")).toEqual({ kidsFrom: 42000, menFrom: 71000, womenFrom: null, extra: "7%" });
+    expect(promoFacts([], null)).toEqual({ kidsFrom: null, menFrom: null, womenFrom: null, extra: null });
   });
 });

@@ -5,7 +5,7 @@ import { clearMemo, memo } from "./memo";
 
 export const DEFAULT_SETTINGS = {
   storeName: "WonderVastra",
-  tagline: "100% original brands, always below MRP. Thermals for kids (ages 2–11) and men.",
+  tagline: "100% original brands, always below MRP. Thermals for kids, men and women.",
   announcement: "",
   supportEmail: "",
   whatsappNumber: "",

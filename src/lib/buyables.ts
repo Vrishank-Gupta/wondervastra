@@ -5,7 +5,7 @@
  */
 import { getAllCards, getProductBySlug } from "./catalog";
 import { sizeKey, withBrand } from "./utils";
-import { isBottom, isTop, setName } from "./sets";
+import { isSetName, pieceChoices } from "./sets";
 
 
 export type Choice = {
@@ -39,18 +39,18 @@ export async function getBuyables(slug?: string): Promise<Buyable[]> {
     const { product: p, variants, images, brand } = d;
     const sizes = [...new Set(variants.map((v) => v.option1))];
     const kinds = [...new Set(variants.map((v) => v.option2))];
-    const bottom = kinds.find((k) => isBottom(k));
-    const tops = kinds.filter((k) => isTop(k));
+    // The same sets the product page offers: each top with the bottom of its colour.
+    const setPairs = (pieceChoices(kinds) ?? []).filter((x) => x.set);
     const choices: Choice[] = [];
     for (const v of variants) {
-      choices.push({ pick: v.option2, isSet: false, size: v.option1, variantIds: [v.id], pieces: 1, price: v.price, mrp: v.mrp, stock: v.stock, sku: v.sku });
+      choices.push({ pick: v.option2, isSet: isSetName(v.option2), size: v.option1, variantIds: [v.id], pieces: 1, price: v.price, mrp: v.mrp, stock: v.stock, sku: v.sku });
     }
-    if (bottom) {
-      for (const t of tops) {
+    for (const { name, set: [t, bottom] } of setPairs.map((x) => ({ name: x.name, set: x.set! }))) {
+      {
         for (const s of sizes) {
           const a = variants.find((v) => v.option1 === s && v.option2 === t), b = variants.find((v) => v.option1 === s && v.option2 === bottom);
           if (!a || !b) continue;
-          choices.push({ pick: setName(t, bottom), isSet: true, size: s, variantIds: [a.id, b.id], pieces: 2, price: a.price + b.price, mrp: a.mrp + b.mrp, stock: Math.min(a.stock, b.stock), sku: a.sku && b.sku ? `${a.sku}+${b.sku}` : null });
+          choices.push({ pick: name, isSet: true, size: s, variantIds: [a.id, b.id], pieces: 2, price: a.price + b.price, mrp: a.mrp + b.mrp, stock: Math.min(a.stock, b.stock), sku: a.sku && b.sku ? `${a.sku}+${b.sku}` : null });
         }
       }
     }

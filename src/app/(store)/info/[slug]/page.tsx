@@ -1,8 +1,8 @@
 import { ContactForm } from "@/components/store/contact-form";
 import { BusinessDetails } from "@/components/store/business-details";
 import { business } from "@/lib/business";
-import { getActiveBrands } from "@/lib/catalog";
-import { abs, areaPhrase, brandPhrase, breadcrumbs, faqPage, JsonLd, organization } from "@/lib/seo";
+import { getActiveBrands, getActiveCategories } from "@/lib/catalog";
+import { abs, areaPhrase, brandPhrase, breadcrumbs, faqPage, JsonLd, liveRanges, organization } from "@/lib/seo";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSettings, type StoreSettings } from "@/lib/settings";
@@ -16,7 +16,7 @@ type Ctx = { brands: string[] };
 type Page = { title: string; body: (s: StoreSettings, c: Ctx) => React.ReactNode };
 
 const DESCRIPTIONS: Record<string, string> = {
-  about: "Who runs WonderVastra, where we are, and how we work: original Amul, Dollar and Lux thermal wear for kids and men, bought direct from the brands and delivered free across Delhi NCR.",
+  about: "Who runs WonderVastra, where we are, and how we work: original Amul, Dollar and Lux thermal wear for kids, men and women, bought direct from the brands and delivered free across Delhi NCR.",
   contact: "Contact WonderVastra by phone, WhatsApp, email or the contact form. Our business name, address and hours.",
   faq: "Answers about sizes, delivery across Delhi NCR, free delivery, payments, returns and tracking at WonderVastra.",
   "shipping-policy": "Free delivery on every order across Delhi NCR, usually in 3–5 days, with live tracking.",
@@ -126,7 +126,7 @@ export default async function InfoPage({ params }: Props) {
   const { slug } = await params;
   const p = PAGES[slug];
   if (!p) notFound();
-  const [s, brands] = await Promise.all([getSettings(), getActiveBrands()]);
+  const [s, brands, cats] = await Promise.all([getSettings(), getActiveBrands(), getActiveCategories()]);
   const c: Ctx = { brands: brands.filter((b) => !b.isHouse).map((b) => b.name) };
   const kind = slug === "about" ? "AboutPage" : slug === "contact" ? "ContactPage" : slug === "faq" ? null : "WebPage";
   return (
@@ -136,7 +136,7 @@ export default async function InfoPage({ params }: Props) {
           breadcrumbs([{ name: "Home", path: "/" }, { name: p.title, path: `/info/${slug}` }]),
           ...(slug === "faq" ? [faqPage(faqItems(s, c))] : []),
           ...(kind ? [{ "@context": "https://schema.org", "@type": kind, name: p.title, url: abs(`/info/${slug}`), description: DESCRIPTIONS[slug], ...(kind === "WebPage" ? { isPartOf: { "@id": abs("/#website") } } : { about: { "@id": abs("/#store") }, mainEntity: { "@id": abs("/#store") } }) }] : []),
-          ...(slug === "about" || slug === "contact" ? [organization(s, c.brands)] : []),
+          ...(slug === "about" || slug === "contact" ? [organization(s, c.brands, liveRanges(cats))] : []),
         ]} />
         <h1 className="text-4xl sm:text-5xl">{p.title}</h1>
         <div className="prose-vv mt-5">{p.body(s, c)}</div>

@@ -4,7 +4,7 @@ import { STATES } from "@/lib/states";
 import Image from "next/image";
 import Link from "next/link";
 import Script from "next/script";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Banknote, CreditCard, Loader2, Lock, MapPin, ShoppingBag } from "lucide-react";
 import { money } from "@/lib/format";
 import { useCart } from "./cart-context";
@@ -46,6 +46,8 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
   const { quote } = useQuote(items, { coupon, paymentMethod: method, email, phone, enabled: ready });
 
   useEffect(() => { track("checkout_start"); }, []);
+  /** First tap into the form: separates "looked at checkout" from "started filling it in". */
+  const typed = useRef(false);
   useEffect(() => {
     if (quote && !quote.codAvailable && method === "cod" && online) setMethod("razorpay");
   }, [quote, method, online]);
@@ -61,6 +63,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
       if (!live || !d) return;
       setArea(d);
       if (d.serviceable) rememberPin(pincode);
+      track("checkout_pincode", d.serviceable ? "Delivers here" : `Outside area: ${pincode}`);
       const town = d.place ?? d.city;
       if (!town) { setPinNote(""); return; }
       setCity((c) => c || town);
@@ -73,17 +76,19 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
 
   async function placeOrder(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!quote) return;
+    track("checkout_submit", method === "cod" ? "Cash on delivery" : "Pay online");
+    if (!quote) { track("checkout_blocked", "Price still loading"); return; }
     // One clear message listing what's missing, instead of the browser's small bubble.
     const bad = [...e.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select, textarea")].filter((el) => !el.checkValidity());
     if (bad.length) {
       const name = (el: HTMLElement) => (document.querySelector(`label[for="${el.id}"]`)?.textContent ?? el.getAttribute("aria-label") ?? el.id).replace(/\s*\(optional\)/i, "").trim();
       const missing = bad.map((el) => (el.validity.valueMissing ? name(el) : `${name(el)} (check the format)`));
       setError(`Please fill in: ${missing.join(", ")}.`);
+      track("checkout_blocked", `Missing: ${missing.join(", ")}`);
       bad[0].focus();
       return;
     }
-    if (outside) { setError(`We don't deliver to ${pincode} yet. Please use an address in ${deliveryArea}.`); document.getElementById("pincode")?.focus(); return; }
+    if (outside) { track("checkout_blocked", `Outside area: ${pincode}`); setError(`We don't deliver to ${pincode} yet. Please use an address in ${deliveryArea}.`); document.getElementById("pincode")?.focus(); return; }
     setBusy(true); setError("");
     try {
       const res = await fetch("/api/checkout/create", {
@@ -119,15 +124,21 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
         },
         modal: {
           ondismiss: () => {
+            track("payment_cancelled", "Closed the payment window");
             setBusy(false);
             setError("Payment was cancelled. Your items are still in your cart.");
             fetch("/api/checkout/abandon", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken: json.accessToken }) }).catch(() => {});
           },
         },
       });
-      rzp.on("payment.failed", () => setError("That payment didn't go through. You can try again or pick another method."));
+      rzp.on("payment.failed", (r: unknown) => {
+        track("payment_failed", (r as { error?: { description?: string } })?.error?.description ?? "Payment failed");
+        setError("That payment didn't go through. You can try again or pick another method.");
+      });
+      track("payment_open", "Payment window opened");
       rzp.open();
     } catch (err) {
+      track("checkout_blocked", (err as Error).message);
       setError((err as Error).message);
       setBusy(false);
     }
@@ -168,7 +179,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
       {simulated && (
         <p className="mb-4 flex items-start gap-2 rounded-sm border border-line bg-sand-soft p-3 text-sm font-medium"><AlertTriangle size={18} aria-hidden className="shrink-0" /> Test mode: Razorpay keys aren&apos;t set, so online payment is simulated and no money moves.</p>
       )}
-      <form onSubmit={placeOrder} noValidate className="grid gap-6 pb-24 lg:grid-cols-[1fr_24rem] lg:pb-0">
+      <form onSubmit={placeOrder} onFocus={() => { if (!typed.current) { typed.current = true; track("checkout_typing", "Started filling details"); } }} noValidate className="grid gap-6 pb-24 lg:grid-cols-[1fr_24rem] lg:pb-0">
         <div className="space-y-5">
           {/* On phones the full summary sits below the form, so what's being bought is one tap away at the top. */}
           {quote && (

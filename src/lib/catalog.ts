@@ -1,4 +1,4 @@
-import { cheapestSet, isBottom, isTop, splitPiece } from "./sets";
+import { cheapestSet, isBottom, isSetName, isTop, parseChoice } from "./sets";
 import { sizeKey } from "./utils";
 import { cache } from "react";
 import { memo } from "./memo";
@@ -99,7 +99,7 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
     const colors = new Map<string, string | null>();
     // Only real colours get dots on the card; text options such as Top / Bottom don't.
     // A piece named with its colour ("Top (Black)") shows one dot for that colour, not one per piece.
-    vs.forEach((v) => { if (v.option2 !== "Default" && v.colorHex) { const pc = splitPiece(v.option2); colors.set(isTop(v.option2) || isBottom(v.option2) ? pc.colour ?? "" : v.option2, v.colorHex); } });
+    vs.forEach((v) => { if (v.option2 !== "Default" && v.colorHex) { const pc = parseChoice(v.option2); colors.set(isTop(v.option2) || isBottom(v.option2) || isSetName(v.option2) ? pc.colour ?? "" : v.option2, v.colorHex); } });
     colors.delete("");
     return [{
       id: p.id, name: p.name, slug: p.slug, shortDescription: p.shortDescription,

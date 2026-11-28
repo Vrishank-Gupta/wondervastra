@@ -36,7 +36,8 @@ async function adminLogin(page: Page) {
 test("browse, search, cart nudges, coupon, simulated payment, confirmation", async ({ page }) => {
   await page.goto("/?utm_source=instagram&utm_campaign=reel1");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("WonderVastra");
-  await expect(page.getByText(/Our hero range/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Shop by range" }).getByRole("link", { name: /Kids' thermals/i })).toBeVisible();
+  await expect(page.getByTestId("range-grid").getByRole("button", { name: /^Kids'/ })).toBeVisible();
 
   await page.getByRole("searchbox", { name: /search/i }).or(page.getByLabel("Search products").first()).first().fill("boys thermal top");
   await expect(page.getByRole("link", { name: /Boys' Thermal Top/ }).first()).toBeVisible();
@@ -539,16 +540,16 @@ test("brands: brand pages, brand filter, own label hidden until it has stock, an
 
 test("only thermals are on the site: kids' lead, other ranges are hidden and can't be bought", async ({ page, request }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Kids' thermals" }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Shop by range" }).getByRole("link").first()).toContainText("Kids' thermals");
   // The only "Coming soon" is the Women's Thermals range (24 Nov): no coming-soon products, no other ranges.
   await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Coming soon" })).toContainText("Women's Thermals");
-  await expect(page.getByRole("navigation", { name: "Categories" }).getByRole("link").nth(2)).toHaveText("Kids' Thermals");
+  await expect(page.getByRole("navigation", { name: "Categories" }).getByRole("link").nth(2)).toHaveText("Kids'");
   await expect(page.locator('a[href="/c/kids-thermals?collection=baby"]')).toHaveCount(0); // We sell ages 2+.
-  await page.locator('a[href="/c/kids-thermals?collection=boys"]').first().click();
-  await page.waitForURL("**/c/kids-thermals?collection=boys");
+  await expect(page.locator('a[href="/c/kids-thermals?collection=boys"]')).toHaveCount(0); // Home shows Kids' as one range, not Boys / Girls.
+  await page.goto("/c/kids-thermals?collection=boys");
   const boys = Number((await one("select count(*) n from products where status='active' and tags like '%\"boys\"%'")).n);
-  await expect(page.getByText(`${boys} items`)).toBeVisible();
+  await expect(page.getByText(`${boys} items`).first()).toBeVisible();
 
   // Hidden ranges are gone from the site and refused at checkout.
   expect((await page.goto("/c/mens-vests"))?.status()).toBe(404);
@@ -1497,6 +1498,9 @@ test("audit fixes: contact form emails support, checkout lists missing fields an
     await expect(page.getByText("Total").first()).toBeVisible();
     await page.locator("form[novalidate]").evaluate((f) => (f as HTMLFormElement).requestSubmit());
     await expect(page.getByRole("alert").filter({ hasText: "Please fill in:" }).first()).toContainText("Full name");
+    // Each checkout step is recorded, with what stopped the buyer.
+    await expect.poll(async () => (await rows("select type, label from site_events where type in ('checkout_submit','checkout_blocked') order by created_at desc limit 5")).map((r) => `${r.type}:${r.label}`).join("|"), { timeout: 10000 })
+      .toMatch(/checkout_blocked:Missing: .*Full name/);
     await db.execute("update coupons set active=0");
     await page.reload();
     await expect(page.getByLabel("Coupon code")).toHaveCount(0);
@@ -1631,8 +1635,12 @@ test("pieces with colours: text buttons and sets on the store; phone editor keep
   try {
     // Store: pieces are text buttons (not colour circles) and the set is back, with the colour.
     await page.goto("/p/e2e-col");
-    await expect(page.getByRole("button", { name: "Set (Top + Bottom) (Black)" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("button", { name: "Top (Black)", exact: true })).toBeVisible();
+    const piecePick = page.getByTestId("piece-picker"), colourPick = page.getByTestId("colour-picker");
+    await expect(piecePick.getByRole("button", { name: "Set (Top + Bottom)" })).toHaveAttribute("aria-pressed", "true");
+    await expect(colourPick.getByRole("button", { name: "Black" })).toHaveAttribute("aria-pressed", "true");
+    await piecePick.getByRole("button", { name: "Top", exact: true }).click();
+    await expect(piecePick.getByRole("button", { name: "Top", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(colourPick.getByRole("button", { name: "Black" })).toBeVisible();
     await page.locator("#size-picker").getByRole("button", { name: "L (90 cm)" }).click();
     await expect(page.locator("#size-picker").getByRole("button", { name: "L (90 cm)" })).toHaveAttribute("aria-pressed", "true");
 
@@ -1640,13 +1648,13 @@ test("pieces with colours: text buttons and sets on the store; phone editor keep
     await page.setViewportSize({ width: 390, height: 844 });
     await adminLogin(page);
     await page.goto(`/admin/products/${pid}`);
-    await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) (Black) · Top (Black) · Bottom (Black)");
+    await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) in Black");
     for (const piece of ["Top", "Bottom"]) {
       const colour = page.getByLabel(`Colour of ${piece}`);
       await colour.fill("Navy");
       await colour.press("Enter");
     }
-    await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) (Navy)");
+    await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) in Navy");
     // Per-size prices kept through the rename, and editable on a phone.
     await page.setViewportSize({ width: 390, height: 844 });
     const topL = page.getByLabel("Price for Top (Navy) · L (90 cm)", { exact: true });
@@ -1860,12 +1868,19 @@ test("women's thermals coming soon, cash on delivery and ships-in-24-hours promi
   await expect(pieces).toBeVisible();
   await expect(page.getByLabel("Piece 1 name")).toHaveValue("Top");
   await expect(page.getByLabel("Piece 2 name")).toHaveValue("Bottom");
-  await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) · Top · Bottom");
+  await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom)");
   // Giving the pieces a colour shows it to customers too.
   await page.getByLabel("Colour of Top").fill("Black"); await page.getByLabel("Colour of Top").press("Enter");
   await page.getByLabel("Colour of Bottom").fill("Black"); await page.getByLabel("Colour of Bottom").press("Enter");
-  await expect(page.getByTestId("customer-sees")).toContainText("Top (Black)");
-  await expect(page.getByTestId("customer-sees")).toContainText("Bottom (Black)");
+  await expect(page.getByTestId("customer-sees")).toContainText("Top in Black");
+  await expect(page.getByTestId("customer-sees")).toContainText("Bottom in Black");
+  // A second colour for every piece in one go, then removed again.
+  await page.getByLabel("Another colour for every piece").fill("Navy");
+  await page.getByRole("button", { name: "Add this colour to every piece" }).click();
+  await expect(page.getByTestId("customer-sees")).toContainText("Top in Black, Navy");
+  await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) in Black, Navy");
+  await page.getByRole("button", { name: "Remove Top (Navy)" }).click();
+  await page.getByRole("button", { name: "Remove Bottom (Navy)" }).click();
   // Step 5: one box per piece; "Same for every size" fills price, MRP and stock for all sizes at once.
   for (const [piece, price, mrp] of [["Top (Black)", "300", "400"], ["Bottom (Black)", "250", "350"]]) {
     await page.getByLabel(`Price for every size of ${piece}`).fill(price);
@@ -1905,7 +1920,7 @@ test("women's thermals coming soon, cash on delivery and ships-in-24-hours promi
   await page.goto("/admin/products/new");
   await page.getByRole("button", { name: "Pink" }).first().click();
   await page.getByRole("button", { name: "Sell as pieces: Top, Bottom & Set" }).click();
-  await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) (Pink)");
+  await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) in Pink");
 });
 
 test("photos for one colour or piece: every photo shows for all by default; tagging one in admin shows it only for that choice", async ({ page }) => {
@@ -1951,4 +1966,49 @@ test("photos for one colour or piece: every photo shows for all by default; tagg
       for (const [i, r] of before.entries()) await write("insert into product_images (id, product_id, url, alt, sort_order) values (?,?,?,?,?)", [`e2e-restore-${i}`, pid, r.url as string, r.alt as string, Number(r.sort_order)]);
     }
   }
+});
+
+test("a women's range with a live listing shows everywhere kids' and men's do: menu, home tile and row, intro, page title", async ({ page }) => {
+  const pid = "e2e-wom";
+  const cat = await one("select id from categories where slug='womens-thermals'");
+  const photo = await one("select url from product_images limit 1");
+  await db.execute({ sql: "insert into products (id, name, slug, category_id, status, price, compare_at_price, option1_label, option2_label, created_at, updated_at) values (?,?,?,?,'active',35500,50500,'Size','Piece',0,0)", args: [pid, "Wom Women Thermal", "e2e-wom", cat.id as string] });
+  await db.execute({ sql: "insert into product_images (id, product_id, url, alt, sort_order) values ('e2e-wom-img', ?, ?, 'Wom', 0)", args: [pid, photo.url as string] });
+  for (const [i, [id, piece]] of [["e2e-w-t", "Top (Grey)"], ["e2e-w-b", "Bottom (Grey)"]].entries()) {
+    await db.execute({ sql: "insert into variants (id, product_id, option1, option2, color_hex, price, mrp, stock, active, sort_order) values (?,?,'M',?,'#999999',35500,50500,5,1,?)", args: [id, pid, piece, i] });
+  }
+  try {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto("/");
+    await expect(page.getByRole("navigation", { name: "Categories" }).first().getByRole("link", { name: "Women's Thermals" })).toBeVisible();
+    await expect(page.locator('a[href="/c/womens-thermals"]').filter({ hasText: "Soft, warm layers for her" })).toBeVisible();
+    await page.getByTestId("range-grid").getByRole("button", { name: /^Women's \d/ }).click();
+    await expect(page.getByTestId("range-grid").getByRole("link", { name: /Wom Women Thermal/ }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Coming soon" })).toHaveCount(0);
+    await expect(page).toHaveTitle(/women's thermals/);
+    await page.goto("/shop");
+    await expect(page.locator("body")).not.toContainText("men's sizes M"); // the women's listing isn't described as men's
+  } finally {
+    await db.execute("delete from variants where product_id='e2e-wom'");
+    await db.execute("delete from product_images where product_id='e2e-wom'");
+    await db.execute("delete from products where id='e2e-wom'");
+  }
+});
+
+test("admin sees checkout step by step, with what stopped buyers", async ({ page }) => {
+  // A shopper presses Place order with the form empty.
+  const v = (await one("select v.id from variants v join products p on p.id=v.product_id where p.status='active' and v.active=1 and v.stock>0 limit 1")).id;
+  await page.goto("/cart");
+  await page.evaluate((id) => localStorage.setItem("vv_cart", JSON.stringify([{ variantId: id, qty: 1 }])), v as string);
+  await page.goto("/checkout");
+  await expect(page.getByText("Total").first()).toBeVisible();
+  await page.locator("form[novalidate]").evaluate((f) => (f as HTMLFormElement).requestSubmit());
+  await expect(page.getByRole("alert").filter({ hasText: "Please fill in:" }).first()).toBeVisible();
+  await expect.poll(async () => (await rows("select count(*) n from site_events where type='checkout_blocked'"))[0].n, { timeout: 10000 }).toBeGreaterThan(0);
+  await adminLogin(page);
+  await page.goto("/admin/analytics?d=1");
+  const steps = page.getByTestId("checkout-steps");
+  await expect(steps).toContainText("Opened checkout");
+  await expect(steps).toContainText("Pressed Place order");
+  await expect(page.getByText(/Missing: .*Full name/).first()).toBeVisible();
 });

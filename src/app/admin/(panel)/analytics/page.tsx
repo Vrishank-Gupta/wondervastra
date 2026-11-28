@@ -30,7 +30,7 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
   const d = RANGES.find((r) => String(r.d) === q)?.d ?? 7;
   const since = d === 1 ? new Date(new Date().setHours(0, 0, 0, 0)).getTime() : Date.now() - d * 86_400_000;
   const inRange = gte(pv.createdAt, since), evRange = gte(ev.createdAt, since);
-  const [[tot], [live], pages, prodViews, prodAdds, clicks, searches, sources, devices, cities, days, funnelRows] = await Promise.all([
+  const [[tot], [live], pages, prodViews, prodAdds, clicks, searches, sources, devices, cities, days, funnelRows, stops] = await Promise.all([
     db.select({ visitors: sql<number>`count(distinct ${pv.sessionId})`, views: sql<number>`count(*)`, avg: sql<number>`coalesce(avg(nullif(${pv.durationMs}, 0)), 0)` }).from(pv).where(inRange),
     db.select({ n: sql<number>`count(distinct ${pv.sessionId})` }).from(pv).where(gte(pv.createdAt, Date.now() - 5 * 60_000)),
     db.select({ path: pv.path, n: sql<number>`count(*)`, avg: sql<number>`coalesce(avg(nullif(${pv.durationMs}, 0)), 0)`, scroll: sql<number>`avg(${pv.scrollPct})` }).from(pv).where(inRange).groupBy(pv.path).orderBy(desc(sql`count(*)`)).limit(15),
@@ -42,7 +42,10 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
     db.select({ label: sql<string>`coalesce(${pv.device}, 'unknown')`, n: sql<number>`count(distinct ${pv.sessionId})` }).from(pv).where(inRange).groupBy(pv.device),
     db.select({ label: sql<string>`coalesce(${pv.city}, 'unknown')`, n: sql<number>`count(distinct ${pv.sessionId})` }).from(pv).where(inRange).groupBy(pv.city).orderBy(desc(sql`count(distinct ${pv.sessionId})`)).limit(10),
     db.select({ day: sql<string>`strftime('%d %b', ${pv.createdAt} / 1000, 'unixepoch', '+05:30')`, n: sql<number>`count(distinct ${pv.sessionId})`, v: sql<number>`count(*)` }).from(pv).where(inRange).groupBy(sql`1`).orderBy(sql`min(${pv.createdAt})`),
-    db.select({ type: ev.type, n: sql<number>`count(distinct ${ev.sessionId})` }).from(ev).where(and(evRange, inArray(ev.type, ["add_to_cart", "checkout_start", "purchase"]))).groupBy(ev.type),
+    db.select({ type: ev.type, n: sql<number>`count(distinct ${ev.sessionId})` }).from(ev).where(and(evRange, inArray(ev.type, ["add_to_cart", "checkout_start", "checkout_typing", "checkout_pincode", "checkout_submit", "payment_open", "purchase"]))).groupBy(ev.type),
+    // What stopped people at checkout, in their own words where the store showed a message.
+    db.select({ type: ev.type, label: ev.label, n: sql<number>`count(distinct ${ev.sessionId})` }).from(ev)
+      .where(and(evRange, inArray(ev.type, ["checkout_blocked", "payment_cancelled", "payment_failed", "checkout_pincode"]))).groupBy(ev.type, ev.label).orderBy(desc(sql`count(distinct ${ev.sessionId})`)).limit(20),
   ]);
   const [{ viewed }] = await db.select({ viewed: sql<number>`count(distinct ${pv.sessionId})` }).from(pv).where(and(inRange, sql`${pv.productId} is not null`));
   const ids = [...new Set([...prodViews.map((r) => r.id), ...prodAdds.map((r) => r.id)].filter(Boolean))] as string[];
@@ -56,6 +59,19 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
     { label: "Started checkout", n: step("checkout_start") },
     { label: "Placed an order", n: step("purchase") },
   ];
+  // Checkout broken into its steps (recorded from 28 Nov 2026): who got how far, and what stopped the rest.
+  const checkoutSteps = [
+    { label: "Opened checkout", n: step("checkout_start") },
+    { label: "Started filling in details", n: step("checkout_typing") },
+    { label: "Entered a pincode", n: step("checkout_pincode") },
+    { label: "Pressed Place order", n: step("checkout_submit") },
+    ...(step("payment_open") ? [{ label: "Opened the payment window", n: step("payment_open") }] : []),
+    { label: "Order placed", n: step("purchase") },
+  ];
+  const STOP: Record<string, string> = { checkout_blocked: "Stopped", payment_cancelled: "Payment", payment_failed: "Payment failed", checkout_pincode: "Pincode" };
+  const stopRows = stops
+    .filter((x) => x.type !== "checkout_pincode" || /^Outside/.test(x.label ?? ""))
+    .map((x) => ({ label: x.label ?? STOP[x.type], n: Number(x.n), sub: STOP[x.type] }));
   return (
     <>
       <PageHead title="Visitors" sub="Who visits, what they look at, and where they drop off. No personal data is collected." actions={
@@ -77,6 +93,20 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
             ))}
           </ol>
           <p className="mt-2 text-xs text-ink-soft">The % is how many moved on from the step above.</p>
+        </Panel>
+        <Panel title="Checkout, step by step">
+          <ol className="space-y-2" data-testid="checkout-steps">
+            {checkoutSteps.map((f, i) => (
+              <li key={f.label} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 text-sm">
+                <span className="relative overflow-hidden rounded-sm bg-ivory px-2.5 py-1.5"><span className="absolute inset-y-0 left-0 bg-pine-soft" style={{ width: pct(f.n, checkoutSteps[0].n) === "—" ? "0%" : pct(f.n, checkoutSteps[0].n) }} aria-hidden /><span className="relative">{f.label}</span></span>
+                <b className="tabular-nums">{f.n}</b><span className="w-12 text-right text-xs text-ink-soft">{i ? pct(f.n, checkoutSteps[i - 1].n) : ""}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="mb-2 mt-4 text-xs font-bold tracking-[0.06em] uppercase">What stopped them</p>
+          {stopRows.length
+            ? <Bars rows={stopRows} />
+            : <p className="text-sm text-ink-soft">Nothing recorded yet. Steps are recorded from 28 November 2026.</p>}
         </Panel>
         <Panel title="Visitors by day"><Bars rows={days.map((x) => ({ label: x.day, n: Number(x.n), sub: `${x.v} views` }))} /></Panel>
         <Panel title="Most viewed products">

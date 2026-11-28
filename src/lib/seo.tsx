@@ -27,8 +27,22 @@ export function areaPhrase(s: Pick<StoreSettings, "deliveryAreaName" | "delivery
   const towns = splitArea(s.deliveryPincodes).towns.map((t) => t.replace(" & ", ", "));
   return towns.length ? `${a} (${brandPhrase(towns)})` : a;
 }
-export function seoDescription(brandNames: string[], s: Pick<StoreSettings, "deliveryAreaName" | "deliveryPincodes">) {
-  return `WonderVastra is an online store for 100% original branded thermal wear, sold below MRP: kids' thermals for ages 2 to 11 and men's thermals, from ${brandPhrase(brandNames)}. Delivering across ${areaPhrase(s)}.`;
+/** The ranges on sale, from the live (not coming-soon) category names. */
+export const liveRanges = (cats: { name: string; comingSoon?: boolean }[]) => cats.filter((c) => !c.comingSoon).map((c) => c.name);
+const DEFAULT_RANGES = ["Kids' Thermals", "Men's Thermals"];
+/** "kids' thermals for ages 2 to 11, men's thermals and women's thermals" */
+export const rangeLine = (names: string[] = DEFAULT_RANGES) => brandPhrase((names.length ? names : DEFAULT_RANGES).map((n) => (/kid/i.test(n) ? `${n.toLowerCase()} for ages 2 to 11` : n.toLowerCase())));
+/** "kids', men's & women's thermals" */
+export function rangeShort(names: string[] = DEFAULT_RANGES) {
+  const thermal = names.filter((n) => /thermals?\s*$/i.test(n));
+  const ns = thermal.length ? thermal : DEFAULT_RANGES;
+  const heads = ns.map((n) => n.replace(/\s*thermals?\s*$/i, "").trim());
+  if (heads.some((h) => !h)) return "thermals";
+  const words = heads.map((h) => h.toLowerCase());
+  return `${words.length > 1 ? `${words.slice(0, -1).join(", ")} & ${words[words.length - 1]}` : words[0]} thermals`;
+}
+export function seoDescription(brandNames: string[], s: Pick<StoreSettings, "deliveryAreaName" | "deliveryPincodes">, ranges: string[] = DEFAULT_RANGES) {
+  return `WonderVastra is an online store for 100% original branded thermal wear, sold below MRP: ${rangeLine(ranges)}, from ${brandPhrase(brandNames)}. Delivering across ${areaPhrase(s)}.`;
 }
 /** Where we deliver, as schema.org understands it. */
 function served(s: StoreSettings) {
@@ -36,7 +50,7 @@ function served(s: StoreSettings) {
   return { "@type": "Place", name: areaLabel(s), address: { "@type": "PostalAddress", addressCountry: "IN" } };
 }
 
-export function organization(s: StoreSettings, brandNames: string[] = []) {
+export function organization(s: StoreSettings, brandNames: string[] = [], ranges: string[] = DEFAULT_RANGES) {
   const b = business(s);
   return {
     "@context": "https://schema.org",
@@ -48,12 +62,12 @@ export function organization(s: StoreSettings, brandNames: string[] = []) {
     logo: abs("/brand/wondervastra-avatar-1080.png"),
     image: abs("/brand/wondervastra-logo.png"),
     slogan: "Crafted with trust",
-    description: seoDescription(brandNames, s),
+    description: seoDescription(brandNames, s, ranges),
     email: s.supportEmail || undefined,
     telephone: b.tel || undefined,
     address: postalAddress(s),
     taxID: b.gstin || undefined,
-    knowsAbout: ["Thermal wear", "Kids' thermals", "Men's thermals", "Thermal size charts", ...brandNames.map((n) => `${n} thermals`)],
+    knowsAbout: ["Thermal wear", ...ranges, "Thermal size charts", ...brandNames.map((n) => `${n} thermals`)],
     areaServed: served(s),
     currenciesAccepted: "INR",
     sameAs: [s.instagramUrl, s.facebookUrl].filter(Boolean),

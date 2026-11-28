@@ -20,7 +20,7 @@ export function PromoHero({ promo, cards, extra, heading = "h2" }: { promo: Prom
   const maxOff = Math.max(0, ...cards.filter((c) => c.inStock).map((c) => c.discountPct));
   const live = cards.filter((c) => c.inStock);
   const cheapest = (slug: string) => live.filter((c) => c.categorySlug === slug).sort((a, b) => a.price - b.price)[0] ?? null;
-  const kids = cheapest("kids-thermals"), men = cheapest("mens-thermals");
+  const kids = cheapest("kids-thermals"), men = cheapest("mens-thermals"), women = cheapest("womens-thermals");
   const brands = [...new Set(live.map((c) => c.brandName).filter(Boolean))] as string[];
   const H = heading;
   const [first, ...rest] = promo.name.split(" ");
@@ -64,10 +64,11 @@ export function PromoHero({ promo, cards, extra, heading = "h2" }: { promo: Prom
             <p className="mt-2 text-xs font-extrabold tracking-[0.12em] uppercase" style={{ color: MAROON }}>{promo.ends}</p>
           </div>
 
-          {(kids || men) && (
+          {(kids || men || women) && (
             <div className="mt-6 flex flex-wrap gap-4">
               {kids && priceCard("Kids' sets from", kids, "wv-wiggle")}
               {men && priceCard("Men's sets from", men, "wv-wiggle-r")}
+              {women && priceCard("Women's sets from", women, "wv-wiggle")}
             </div>
           )}
           {extra && (
@@ -85,10 +86,11 @@ export function PromoHero({ promo, cards, extra, heading = "h2" }: { promo: Prom
           </p>
         </div>
 
-        <div className="relative mx-auto grid w-full max-w-md grid-cols-2 gap-4 md:max-w-none">
+        <div className={`relative mx-auto grid w-full max-w-md md:max-w-none ${[kids, men, women].filter(Boolean).length >= 3 ? "grid-cols-3 gap-2.5 sm:gap-3" : "grid-cols-2 gap-4"}`}>
           {kids && photo(kids, "-rotate-3 md:mt-10")}
-          {men && photo(men, "rotate-3")}
-          <span className="wv-spin absolute -top-4 left-[calc(50%-3rem)] grid size-24 place-items-center sm:left-[calc(50%-3.5rem)] rounded-full border-4 border-white text-center font-display text-xl leading-[0.9] text-white uppercase shadow-lg sm:size-28 sm:text-2xl" style={{ background: RED }}>
+          {men && photo(men, "rotate-2")}
+          {women && photo(women, "-rotate-2 mt-6 md:mt-14")}
+          <span className={`wv-spin absolute grid size-24 place-items-center rounded-full ${[kids, men, women].filter(Boolean).length >= 3 ? "-top-8 -left-4 z-[1] sm:-left-8" : "-top-4 left-[calc(50%-3rem)] sm:left-[calc(50%-3.5rem)]"} border-4 border-white text-center font-display text-xl leading-[0.9] text-white uppercase shadow-lg sm:size-28 sm:text-2xl`} style={{ background: RED }}>
             100%<br /><span className="text-sm sm:text-base">original</span>
           </span>
         </div>

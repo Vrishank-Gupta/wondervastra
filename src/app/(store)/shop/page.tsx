@@ -4,10 +4,11 @@ import { filtersFromParams, Listing } from "@/components/store/listing";
 import { getActiveCategories, getAllCards } from "@/lib/catalog";
 import { getSettings } from "@/lib/settings";
 import { PerksBar } from "@/components/store/trust";
+import { liveRanges, rangeShort } from "@/lib/seo";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
-  const sp = await searchParams;
-  const base: Metadata = { title: "Shop all thermals", description: "Shop 100% original kids' and men's thermals online from Amul, Dollar and Lux, always below MRP. Free delivery across Delhi NCR. Secure UPI and card payments.", alternates: { canonical: "/shop", types: { "text/markdown": "/shop.md" } } };
+  const [sp, cats] = await Promise.all([searchParams, getActiveCategories()]);
+  const base: Metadata = { title: "Shop all thermals", description: "Shop 100% original " + rangeShort(liveRanges(cats)) + " online from Amul, Dollar and Lux, always below MRP. Free delivery across Delhi NCR. Secure UPI and card payments.", alternates: { canonical: "/shop", types: { "text/markdown": "/shop.md" } } };
   // Search results and filter combinations aren't indexed: endless near-duplicates. Links on them still count.
   return Object.keys(sp).length ? { ...base, robots: { index: false, follow: true } } : base;
 }

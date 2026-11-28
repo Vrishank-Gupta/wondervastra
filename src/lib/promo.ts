@@ -18,6 +18,16 @@ export const PROMOS: Promo[] = [
     strip: "Weekend Dhamaka is live: ends Sunday midnight",
     ends: "Ends Sunday midnight",
   },
+  {
+    // Run again the following weekend, with a poster that adds women's thermals.
+    name: "Weekend Dhamaka",
+    startsAt: IST("2026-11-27T00:00:00"),
+    endsAt: IST("2026-11-30T00:00:00"), // the end of Sunday 29 November
+    poster: "/promo/weekend-dhamaka-2026-11-28.jpg",
+    alt: "Weekend Dhamaka sale is live: 100% original thermals. Kids' sets from ₹420, men's sets from ₹710, women's sets from ₹710, plus up to 7% extra off on family packs. Amul Comfy, Dollar Ultra, Lux Inferno. Free delivery across Delhi NCR.",
+    strip: "Weekend Dhamaka is live: ends Sunday midnight",
+    ends: "Ends Sunday midnight",
+  },
 ];
 
 export const activePromo = (now = Date.now()) => PROMOS.find((p) => p.startsAt <= now && now < p.endsAt) ?? null;
@@ -28,6 +38,6 @@ export function promoFacts(cards: { categorySlug: string; price: number; inStock
     const xs = cards.filter((c) => c.inStock && c.categorySlug === slug).map((c) => c.price);
     return xs.length ? Math.min(...xs) : null;
   };
-  return { kidsFrom: from("kids-thermals"), menFrom: from("mens-thermals"), extra: bestReward ? bestReward.replace(/ off.*$/, "") : null };
+  return { kidsFrom: from("kids-thermals"), menFrom: from("mens-thermals"), womenFrom: from("womens-thermals"), extra: bestReward ? bestReward.replace(/ off.*$/, "") : null };
 }
-export type PromoBar = { name: string; endsAt: number; ends: string; kidsFrom: number | null; menFrom: number | null; extra: string | null };
+export type PromoBar = { name: string; endsAt: number; ends: string; kidsFrom: number | null; menFrom: number | null; womenFrom: number | null; extra: string | null };

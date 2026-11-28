@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { WhatsAppGroupBand } from "@/components/store/whatsapp-group";
 import { ComingSoonBand } from "@/components/store/coming-soon-band";
 import { PerksBar, ShopWithConfidence } from "@/components/store/trust";
-import { JsonLd, organization, website } from "@/lib/seo";
+import { JsonLd, liveRanges, organization, rangeShort, website } from "@/lib/seo";
 import Image from "next/image";
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
-import { ArrowRight, BadgeCheck, IndianRupee, Star, Tags } from "lucide-react";
+import { ArrowRight, Star } from "lucide-react";
 import { db, schema } from "@/db";
 import { Countdown } from "@/components/store/countdown";
 import { CopyCode } from "@/components/store/copy-code";
@@ -15,6 +15,7 @@ import { HeroCarousel, type Slide } from "@/components/store/hero-carousel";
 import { PromoHero } from "@/components/store/promo-hero";
 import { activePromo } from "@/lib/promo";
 import { ProductCard } from "@/components/store/product-card";
+import { RangeGrid } from "@/components/store/range-grid";
 import { ProductRail, SectionTitle } from "@/components/store/product-rail";
 import { wishedIds } from "@/components/store/listing";
 import { BrandTile } from "@/components/store/brand-tile";
@@ -22,7 +23,7 @@ import { getActiveBrands, getActiveCategories, getAllCards, getLiveOffers, getLi
 import { isLive, isOpenEnded, offerTiers } from "@/lib/pricing";
 import { money } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
-import { AUDIENCES, bannerSrc } from "@/lib/home-banners";
+import { bannerSrc } from "@/lib/home-banners";
 
 export const metadata: Metadata = { alternates: { canonical: "/", types: { "text/markdown": "/llms.txt" } } };
 
@@ -35,7 +36,8 @@ export default async function Home() {
   const now = Date.now();
   const buyable = cards.filter((c) => c.inStock);
   const bestsellers = buyable.filter((c) => c.featured || c.tags.includes("bestseller")).slice(0, 10);
-  const fresh = [...buyable].sort((a, b) => Number(b.tags.includes("new")) - Number(a.tags.includes("new")) || b.createdAt - a.createdAt).slice(0, 10);
+  const byNew = [...buyable].sort((a, b) => Number(b.tags.includes("new")) - Number(a.tags.includes("new")) || b.createdAt - a.createdAt);
+  const fresh = byNew.slice(0, 10);
   const house = brands.find((b) => b.isHouse) ?? null;
   const houseItems = house ? cards.filter((c) => c.brandId === house.id) : [];
   const partners = brands.filter((b) => !b.isHouse);
@@ -71,21 +73,17 @@ export default async function Home() {
       ...bannerSrc("label"), alt: "Man in a plain white hoodie" }] : []),
   ];
 
-  const promos = [
-    { slug: "kids-thermals", title: "Kids' thermals", text: "Warmers for ages 2 to 11" },
-    { slug: "mens-thermals", title: "Men's thermals", text: "Warm base layers for winter" },
-  ].filter((p) => catImage(p.slug) && categories.some((c) => c.slug === p.slug && !c.comingSoon));
-  const kidsCat = categories.find((c) => c.slug === "kids-thermals" && !c.comingSoon);
-  const kidsItems = kidsCat ? buyable.filter((c) => c.categoryId === kidsCat.id).slice(0, 10) : [];
-  const mensCat = categories.find((c) => c.slug === "mens-thermals" && !c.comingSoon);
-  const mensItems = mensCat ? buyable.filter((c) => c.categoryId === mensCat.id).slice(0, 10) : [];
-  const audiences = AUDIENCES.filter((a) => cards.some((c) => c.categoryId === kidsCat?.id && c.tags.includes(a.tag)));
+  // A tile for every range on sale (a new category gets one as soon as it has a listing with a photo).
+  const TILE_TEXT: Record<string, string> = { "kids-thermals": "Warmers for ages 2 to 11", "mens-thermals": "Warm base layers for winter", "womens-thermals": "Soft, warm layers for her" };
+  const promos = categories
+    .filter((c) => !c.comingSoon && !houseItems.some((h) => h.categoryId === c.id) && catImage(c.slug))
+    .map((c) => ({ slug: c.slug, title: c.name.replace(/Thermals$/, "thermals"), text: TILE_TEXT[c.slug] ?? c.tagline ?? "Original brands, below MRP" }));
   const launching = categories.filter((c) => c.comingSoon && !houseItems.some((h) => h.categoryId === c.id));
 
   return (
     <>
-      <JsonLd data={[organization(settings, partners.map((b) => b.name)), website(settings)]} />
-      <h1 className="sr-only">WonderVastra: 100% original branded kids' and men's thermals, below MRP</h1>
+      <JsonLd data={[organization(settings, partners.map((b) => b.name), liveRanges(categories)), website(settings)]} />
+      <h1 className="sr-only">{`WonderVastra: 100% original branded ${rangeShort(liveRanges(categories))}, below MRP`}</h1>
       {promo ? <PromoHero promo={promo} cards={cards} extra={offerTiers(offers).at(-1)?.reward.replace(/ off.*$/, "") ?? null} /> : <HeroCarousel slides={slides} winter={settings.winterLook} />}
       <div className="border-b border-line"><PerksBar settings={settings} className="container-x py-3 lg:justify-center" /></div>
 
@@ -114,35 +112,30 @@ export default async function Home() {
         </section>
       )}
 
-      {partners.length > 0 && (
-        <section className="container-x pt-8 sm:pt-12" aria-label="Shop by brand">
-          <SectionTitle title="Shop by brand" href="/brands" cta="All brands" />
-          <div className="rail lg:grid lg:grid-cols-[repeat(var(--n),minmax(0,1fr))] lg:gap-3" style={{ "--n": Math.min(5, partners.length + (house ? 1 : 0)) } as React.CSSProperties}>
-            {[...(house ? [house] : []), ...partners].slice(0, 10).map((b) => (
-              <div key={b.id} className="w-[40%] shrink-0 sm:w-[28%] lg:w-auto"><BrandTile brand={b} /></div>
-            ))}
-          </div>
-        </section>
-      )}
 
-      {kidsCat && audiences.length > 0 && (
-        <section aria-label="Kids' thermals" className="container-x pt-8 sm:pt-12">
-          <p className="eyebrow text-madder">Our hero range · Ages 2 to 11</p>
-          <SectionTitle title="Kids' thermals" href="/c/kids-thermals" cta="Shop all kids'" />
-          <div className="grid grid-cols-3 gap-2 sm:gap-3">
-            {audiences.map((a) => (
-              <Link key={a.tag} href={`/c/kids-thermals?collection=${a.tag}`} className="group relative block aspect-[4/5] overflow-hidden bg-sand-soft sm:aspect-[5/4]">
-                <Image src={a.img} alt="" fill sizes="33vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
-                <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-transparent" />
-                <span className="absolute inset-x-0 bottom-0 p-3 text-white sm:p-5">
-                  <span className="font-display block text-3xl leading-none sm:text-5xl">{a.label}</span>
-                  <span className="mt-1 block text-xs text-white/85 sm:text-sm">{a.sub}</span>
-                </span>
-              </Link>
-            ))}
-          </div>
+      {promos.length > 0 && (
+        <section aria-label="Shop by range" className={`container-x grid gap-2 pt-8 sm:gap-3 sm:pt-10 ${promos.length >= 3 ? "grid-cols-3" : promos.length === 2 ? "grid-cols-2" : ""}`}>
+          {promos.map((p) => (
+            <Link key={p.slug} href={`/c/${p.slug}`} className={`group relative block overflow-hidden bg-sand-soft sm:aspect-[5/4] lg:aspect-[16/11] ${promos.length >= 2 ? "aspect-[3/4]" : "aspect-[4/3]"}`}>
+              <Image src={catImage(p.slug)!} alt="" fill sizes={promos.length >= 3 ? "(max-width:640px) 100vw, 33vw" : "(max-width:640px) 100vw, 50vw"} className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
+              <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+              <span className={`absolute inset-x-0 bottom-0 text-white sm:p-7 ${promos.length >= 2 ? "p-2.5" : "p-5"}`}>
+                <span className={`font-display block leading-[0.95] ${promos.length >= 3 ? "text-xl sm:text-3xl lg:text-4xl xl:text-5xl" : promos.length === 2 ? "text-2xl sm:text-5xl" : "text-4xl sm:text-5xl"}`}>{p.title}</span>
+                <span className={`mt-1 text-sm text-white/85 ${promos.length >= 2 ? "hidden sm:block" : "block"}`}>{p.text}</span>
+                <span className="mt-2 hidden items-center gap-1 sm:mt-3 sm:inline-flex text-xs font-bold tracking-[0.1em] uppercase underline underline-offset-4">Shop now <ArrowRight size={14} aria-hidden /></span>
+              </span>
+            </Link>
+          ))}
         </section>
       )}
+      {/* One grid with a tab per range: fills the screen while each range has only a few styles. */}
+      <RangeGrid title="Shop thermals" wished={wished} tabs={[
+        { label: "All", href: "/shop", items: fresh.slice(0, 10), count: buyable.length },
+        ...categories.filter((c) => !c.comingSoon && !houseItems.some((h) => h.categoryId === c.id)).map((c) => {
+          const all = byNew.filter((p) => p.categoryId === c.id);
+          return { label: c.name.replace(/\s+thermals?$/i, ""), href: `/c/${c.slug}`, items: all.slice(0, 10), count: all.length };
+        }),
+      ]} />
       <section aria-label="Family pack" className="container-x pt-8 sm:pt-12">
         <Link href="/family-pack" className="group flex flex-wrap items-center justify-between gap-3 border border-ink bg-sand-soft px-4 py-4 sm:px-6 sm:py-5" data-testid="family-pack-cta">
           <span>
@@ -153,49 +146,23 @@ export default async function Home() {
           <span className="btn btn-primary">Start <ArrowRight size={16} aria-hidden /></span>
         </Link>
       </section>
-      {kidsItems.length > 0 && <ProductRail title="Kids' thermals" href="/c/kids-thermals" products={kidsItems} wished={wished} />}
-      {mensItems.length > 0 && <ProductRail title="Men's thermals" href="/c/mens-thermals" products={mensItems} wished={wished} />}
+      {partners.length > 0 && (
+        <section className="container-x pt-8 sm:pt-12" aria-label="Shop by brand">
+          <SectionTitle title="Shop by brand" href="/brands" cta="All brands" />
+          <div className="rail lg:grid lg:grid-cols-[repeat(var(--n),minmax(0,1fr))] lg:gap-3" style={{ "--n": Math.min(5, partners.length + (house ? 1 : 0)) } as React.CSSProperties}>
+            {[...(house ? [house] : []), ...partners].slice(0, 10).map((b) => (
+              <div key={b.id} className="w-[40%] shrink-0 sm:w-[28%] lg:w-auto"><BrandTile brand={b} /></div>
+            ))}
+          </div>
+        </section>
+      )}
       {/* Ranges launching next with nothing listed yet (ticked "Show as Coming soon" in admin). */}
       <ComingSoonBand categories={launching.filter((c) => c.productCount === 0)} whatsappGroupUrl={settings.whatsappGroupUrl} />
 
 
 
-      <section aria-label="Our promise" className="mt-12 bg-ink text-white sm:mt-16">
-        <div className="container-x grid gap-6 py-8 sm:py-10 lg:grid-cols-[1.1fr_2fr] lg:items-center lg:gap-10">
-          <p className="font-display text-[2.6rem] leading-[0.92] uppercase sm:text-6xl">
-            100% original.<br /><span className="text-madder">Below MRP.</span>
-          </p>
-          <ul className="grid gap-5 sm:grid-cols-3">
-            {[
-              { icon: BadgeCheck, title: "Only the real thing", text: "Genuine stock from the brands you already trust. No copies, ever." },
-              { icon: IndianRupee, title: "Below MRP", text: "Always below MRP, with extra savings on bigger carts and packs." },
-              { icon: Tags, title: "Big brands, one cart", text: `${partners.slice(0, 3).map((b) => b.name).join(", ") || "Top brands"}${partners.length > 3 ? " and more" : ""}, delivered together.` },
-            ].map((i) => (
-              <li key={i.title} className="flex gap-3">
-                <i.icon size={26} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-madder" />
-                <span><b className="block text-[13px] tracking-[0.06em] uppercase">{i.title}</b><span className="text-sm text-white/70">{i.text}</span></span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
 
 
-      {promos.length > 0 && (
-        <section className="container-x grid gap-3 pt-12 sm:grid-cols-2 sm:pt-16">
-          {promos.map((p) => (
-            <Link key={p.slug} href={`/c/${p.slug}`} className="group relative block aspect-[4/3] overflow-hidden bg-sand-soft sm:aspect-[5/4] lg:aspect-[16/11]">
-              <Image src={catImage(p.slug)!} alt="" fill sizes="(max-width:640px) 100vw, 50vw" className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
-              <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-              <span className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-7">
-                <span className="font-display block text-4xl sm:text-5xl">{p.title}</span>
-                <span className="mt-1 block text-sm text-white/85">{p.text}</span>
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold tracking-[0.1em] uppercase underline underline-offset-4">Shop now <ArrowRight size={14} aria-hidden /></span>
-              </span>
-            </Link>
-          ))}
-        </section>
-      )}
 
 
       <ProductRail title="Bestsellers" href="/shop" products={bestsellers} wished={wished} />
@@ -249,7 +216,6 @@ export default async function Home() {
         </section>
       )}
 
-      <ProductRail title="New in" href="/shop?sort=new" products={fresh} wished={wished} />
 
       {soon.length > 0 && (
         <section className="mt-12 bg-sand-soft pb-12 sm:mt-16 sm:pb-16">

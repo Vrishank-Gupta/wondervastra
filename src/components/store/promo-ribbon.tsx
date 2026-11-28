@@ -15,7 +15,7 @@ export function PromoRibbon({ promo }: { promo: PromoBar }) {
           <span className="wv-flash size-2.5 shrink-0 rounded-full bg-[#E3202A]" aria-hidden /><span className="truncate">{promo.name}</span><span className="hidden bg-[#4A1420] px-2 py-1 text-[11px] font-bold tracking-[0.12em] text-white sm:inline">Sale is live</span>
         </p>
         <p className="hidden text-sm font-bold lg:block">
-          {[promo.kidsFrom && `Kids' sets from ${r(promo.kidsFrom)}`, promo.menFrom && `Men's from ${r(promo.menFrom)}`, promo.extra && `+ up to ${promo.extra} extra off`].filter(Boolean).join(" · ")}
+          {[promo.kidsFrom && `Kids' sets from ${r(promo.kidsFrom)}`, promo.menFrom && `Men's from ${r(promo.menFrom)}`, promo.womenFrom && `Women's from ${r(promo.womenFrom)}`, promo.extra && `+ up to ${promo.extra} extra off`].filter(Boolean).join(" · ")}
         </p>
         <div className="flex shrink-0 items-center gap-2 text-xs font-bold uppercase">
           <span className="hidden xl:inline">Hurry, ends in</span>

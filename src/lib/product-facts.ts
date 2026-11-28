@@ -81,7 +81,8 @@ export function collectionFacts(name: string, items: GuideProduct[], s: StoreSet
   const brands = [...new Set(live.map((p) => p.brand).filter(Boolean))] as string[];
   const setFrom = Math.min(...live.map((p) => p.setFrom ?? Infinity));
   const pieceFrom = Math.min(...live.map((p) => p.pieceFrom ?? Infinity));
-  const kids = live.filter((p) => p.kids), men = live.filter((p) => !p.kids);
+  const isWomen = (p: GuideProduct) => /women|ladies/i.test(`${p.categorySlug} ${p.categoryName}`);
+  const kids = live.filter((p) => p.kids), women = live.filter((p) => !p.kids && isWomen(p)), men = live.filter((p) => !p.kids && !isWomen(p));
   const span = (ps: GuideProduct[]) => {
     const all = ps.flatMap((p) => p.sizes.map((x) => x.replace(/\s*\(.*\)$/, "")));
     const uniq = [...new Set(all)];
@@ -98,13 +99,13 @@ export function collectionFacts(name: string, items: GuideProduct[], s: StoreSet
   };
   const from = [Number.isFinite(setFrom) && `sets (top + bottom) from ${rupees(setFrom)}`, Number.isFinite(pieceFrom) && `single pieces from ${rupees(pieceFrom)}`].filter(Boolean).join(", ");
   const intro = live.length
-    ? `${live.length} ${live.length === 1 ? "style" : "styles"} of ${name.toLowerCase().includes("thermal") ? name.toLowerCase() : `${name} thermals`}${!opts.brand && brands.length ? ` from ${list(brands)}` : ""}${kids.length ? `, for ${ages(kids)}` : ""}${men.length ? `${kids.length ? " and" : ","} men's sizes ${span(men)}` : ""}${from ? `: ${from}` : ""}. Every piece is 100% original, bought directly from the ${opts.brand ? "brand" : "brands"}, priced below MRP, and delivered free across ${areaPhrase(s)} in ${s.deliveryDaysMin}–${s.deliveryDaysMax} days.`
+    ? `${live.length} ${live.length === 1 ? "style" : "styles"} of ${name.toLowerCase().includes("thermal") ? name.toLowerCase() : `${name} thermals`}${!opts.brand && brands.length ? ` from ${list(brands)}` : ""}${kids.length ? `, for ${ages(kids)}` : ""}${(() => { const adult = [men.length && `men's sizes ${span(men)}`, women.length && `women's sizes ${span(women)}`].filter(Boolean) as string[]; return adult.length ? `${kids.length ? " and" : ","} ${list(adult)}` : ""; })()}${from ? `: ${from}` : ""}. Every piece is 100% original, bought directly from the ${opts.brand ? "brand" : "brands"}, priced below MRP, and delivered free across ${areaPhrase(s)} in ${s.deliveryDaysMin}–${s.deliveryDaysMax} days.`
     : "";
   const faq: { q: string; a: string }[] = live.length ? [
     ...(!opts.brand && brands.length ? [{ q: `Which brands of ${name.toLowerCase()} do you sell?`, a: `${list(brands)}. All original stock bought directly from the brands, never copies.` }] : []),
     ...(opts.brand ? [{ q: `Are these genuine ${opts.brand} products?`, a: `Yes. We buy directly from ${opts.brand} and send every piece new, in ${opts.brand}'s own packaging with the MRP printed on it. ${s.storeName} is an independent retailer, not part of ${opts.brand}.` }] : []),
     ...(from ? [{ q: "How much do they cost?", a: `${from.replace(/^./, (c) => c.toUpperCase())}, including all taxes, always below MRP. Delivery is free.` }] : []),
-    { q: "Which size should I buy?", a: `${kids.length ? `Kids' sizes go by age, for ${ages(kids)}. ` : ""}${men.length ? `Men's sizes run ${span(men)} by chest measurement. ` : ""}Every product page has the brand's own size chart, and our size guides compare brands side by side.` },
+    { q: "Which size should I buy?", a: `${kids.length ? `Kids' sizes go by age, for ${ages(kids)}. ` : ""}${men.length ? `Men's sizes run ${span(men)} by chest measurement. ` : ""}${women.length ? `Women's sizes run ${span(women)} by bust measurement. ` : ""}Every product page has the brand's own size chart, and our size guides compare brands side by side.` },
     { q: "Where do you deliver?", a: `Across ${areaPhrase(s)}, free on every order, usually in ${s.deliveryDaysMin}–${s.deliveryDaysMax} days. Unused items can be returned within ${s.returnWindowDays} days of delivery.` },
   ] : [];
   return { intro, faq };

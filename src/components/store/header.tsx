@@ -92,7 +92,7 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = usePathname();
   useEffect(() => { setMenu(false); setSearchOpen(false); }, [pathname]);
-  const navLink = (active: boolean) => `whitespace-nowrap border-b-2 py-3 text-[12px] font-bold tracking-[0.08em] uppercase transition-colors hover:border-ink ${active ? "border-ink" : "border-transparent"}`;
+  const navLink = (active: boolean) => `whitespace-nowrap border-b-2 py-3 text-[12px] font-bold tracking-[0.02em] xl:tracking-[0.08em] uppercase transition-colors hover:border-ink ${active ? "border-ink" : "border-transparent"}`;
   const badge = ready && count > 0 && <span className="absolute -top-0.5 -right-0.5 grid min-w-[18px] place-items-center rounded-full bg-madder px-1 text-[11px] leading-[18px] font-bold text-white">{count}</span>;
 
   return (
@@ -102,17 +102,17 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
         <div className="container-x flex items-center gap-3 py-3 lg:gap-8">
           <button aria-label="Open menu" className="-ml-2 grid size-11 place-items-center lg:hidden" onClick={() => setMenu(true)}><Menu size={24} /></button>
           <Link href="/" aria-label="WonderVastra home" className="shrink-0"><Logo className="max-[380px]:[&_svg]:h-7 max-[380px]:[&>span:last-child]:text-[1.05rem]" /></Link>
-          <nav aria-label="Categories" className={`hidden min-w-0 flex-1 items-center overflow-x-auto py-1 lg:flex scrollbar-none ${sale ? "gap-4" : "gap-5"}`}>
+          <nav aria-label="Categories" className={`hidden min-w-0 flex-1 items-center overflow-x-auto py-1 lg:flex scrollbar-none ${sale ? "gap-2.5 xl:gap-4" : "gap-4 xl:gap-5"}`}>
             <Link href="/shop" className={navLink(pathname === "/shop")}>Shop all</Link>
             <Link href="/brands" className={navLink(pathname.startsWith("/brands"))}>Brands</Link>
-            {categories.filter((c) => !c.comingSoon).slice(0, 2).map((c) => <Link key={c.slug} href={`/c/${c.slug}`} className={navLink(pathname === `/c/${c.slug}`)}>{c.name}</Link>)}
+            {categories.filter((c) => !c.comingSoon).slice(0, 3).map((c) => { const short = c.name.replace(/\s+thermals?$/i, ""); return <Link key={c.slug} href={`/c/${c.slug}`} aria-label={c.name} className={navLink(pathname === `/c/${c.slug}`)}>{short}</Link>; })}
             {categories.filter((c) => c.comingSoon).slice(0, 1).map((c) => <Link key={c.slug} href={`/c/${c.slug}`} className={`${navLink(pathname === `/c/${c.slug}`)} hidden items-center gap-1.5 2xl:inline-flex`}>{c.name}<span className="bg-gold-light px-1 py-0.5 text-[10px] leading-none text-wine">Soon</span></Link>)}
             <Link href="/family-pack" className={navLink(pathname === "/family-pack")}>Family pack</Link>
             {sale
               ? <Link href="/sale" className="shrink-0 whitespace-nowrap bg-[#E3202A] px-2.5 py-1.5 text-[12px] font-bold tracking-[0.08em] text-white uppercase hover:bg-[#4A1420]" title={sale}>Sale</Link>
               : <Link href="/sale" className={`${navLink(pathname === "/sale")} text-madder`}>Sale</Link>}
           </nav>
-          <div className="ml-auto hidden w-full max-w-xs md:block lg:hidden xl:block xl:max-w-[16rem] 2xl:max-w-sm"><SearchBox /></div>
+          <div className="ml-auto hidden w-full max-w-xs md:block lg:hidden xl:block xl:max-w-[13rem] 2xl:max-w-[18rem]"><SearchBox /></div>
           <div className="ml-auto flex items-center md:ml-0 lg:ml-auto xl:ml-0">
             <button aria-label="Search" className="grid size-11 place-items-center md:hidden lg:grid xl:hidden" onClick={() => setSearchOpen((v) => !v)}><Search size={22} /></button>
             <Link href={loggedIn ? "/account" : "/login"} aria-label={loggedIn ? "My account" : "Log in"} className="hidden size-10 place-items-center md:grid"><User size={22} /></Link>

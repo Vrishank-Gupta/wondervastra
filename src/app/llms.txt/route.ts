@@ -2,7 +2,7 @@ import { offerTiers } from "@/lib/pricing";
 import { getActiveBrands, getActiveCategories, getAllCards, getLiveOffers } from "@/lib/catalog";
 import { capabilities } from "@/lib/capabilities";
 import { previewMode } from "@/lib/preview";
-import { areaPhrase, brandPhrase } from "@/lib/seo";
+import { areaPhrase, brandPhrase, liveRanges, rangeLine } from "@/lib/seo";
 import { getSettings } from "@/lib/settings";
 import { siteUrl } from "@/lib/utils";
 import { business } from "@/lib/business";
@@ -43,7 +43,7 @@ export async function GET() {
   const out = [
     `# ${s.storeName}`,
     "",
-    `> ${s.storeName} (${base}) is an online store in Delhi NCR, India, selling 100% original branded thermal wear (thermal warmers, also called inners or bodywarmers): kids' thermals for ages 2 to 11 and men's thermals in sizes S to XXL${brandNames.length ? `, from ${brandPhrase(brandNames)}` : ""}. Delivery is free on every order across ${areaPhrase(s)}.`,
+    `> ${s.storeName} (${base}) is an online store in Delhi NCR, India, selling 100% original branded thermal wear (thermal warmers, also called inners or bodywarmers): ${rangeLine(liveRanges(cats))}${brandNames.length ? `, from ${brandPhrase(brandNames)}` : ""}. Delivery is free on every order across ${areaPhrase(s)}.`,
     "",
     `${s.storeName} is an independent retailer run by ${business(s).name}${business(s).address ? ` in ${business(s).address}` : ""}. It buys stock directly from the brands and is not owned by or part of them. Every price is below the brand's MRP.`,
     "",

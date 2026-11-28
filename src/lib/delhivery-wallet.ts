@@ -68,4 +68,3 @@ export async function walletBalance({ fresh = false } = {}): Promise<Wallet | nu
   }
 }
 
-export const WALLET_RECHARGE_URL = "https://one.delhivery.com/";

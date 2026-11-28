@@ -7,7 +7,7 @@ import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Circle, Loader2, Plu
 import { saveProduct } from "@/app/admin/actions";
 import { COLOURS, SIZE_SETS, TYPICAL_HEIGHTS, autoShortDescription, colourHex, presetFor, type SizeSet } from "@/lib/listing-presets";
 import { Panel } from "./ui";
-import { isBottom, isTop, setName, splitPiece } from "@/lib/sets";
+import { isBottom, isTop, pieceChoices, splitPiece } from "@/lib/sets";
 
 type Variant = { id?: string; sku: string; option1: string; option2: string; colorHex: string; price: string; mrp?: string; minPrice?: string; stock: string; active: boolean };
 export type ProductFormData = {
@@ -175,7 +175,27 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
   };
   const copyPrices = (from: string) => setMeta((x) => ({ ...x, ...Object.fromEntries(C.filter((c) => c !== from).flatMap((c) => S.map((sz) => [key(sz, c), { ...(x[key(sz, c)] ?? { sku: "", price: "", mrp: "", minPrice: "" }), price: x[key(sz, from)]?.price ?? "", mrp: x[key(sz, from)]?.mrp ?? "" }]))) }));
   const bottomPiece = colours.find((c) => isBottom(c.name))?.name;
-  const customerSees = pieceMode ? [...(bottomPiece ? colours.filter((c) => isTop(c.name)).map((t) => setName(t.name, bottomPiece)) : []), ...colours.map((c) => c.name)] : [];
+  // What the shop page offers: each piece (sets worked out automatically), then that piece's colours.
+  const choices = pieceMode ? pieceChoices(colours.map((c) => c.name)) ?? [] : [];
+  const autoSets = choices.filter((c) => c.set).map((c) => ({ name: c.name, set: c.set! }));
+  const customerSees = [...new Set(choices.map((c) => c.base))].map((b) => {
+    const cs = choices.filter((c) => c.base === b).map((c) => c.colour).filter(Boolean);
+    return cs.length ? `${b} in ${cs.join(", ")}` : b;
+  });
+  /** Every piece in one more colour: "Top (Navy)", "Bottom (Navy)" next to the Black ones. */
+  const [newColour, setNewColour] = useState("");
+  function addColourToPieces() {
+    const colour = newColour.trim(); if (!colour) return;
+    const bases = [...new Set(colours.map((c) => splitPiece(c.name).base))];
+    const hex = COLOURS.find((k) => k.name.toLowerCase() === colour.toLowerCase())?.hex ?? colourHex(colour);
+    const add = bases.map((b) => compose(b, colour)).filter((n) => !colours.some((c) => c.name.toLowerCase() === n.toLowerCase()));
+    if (!add.length) { setMsg({ ok: false, text: `Every piece is already listed in ${colour}.` }); return; }
+    // Pieces with no colour yet take this one, keeping their stock and prices.
+    const plain = colours.filter((c) => !splitPiece(c.name).colour);
+    for (const c of plain) renameOption(c.name, { name: compose(c.name, colour), hex });
+    setColours((xs) => [...xs, ...add.filter((n) => !plain.some((c) => compose(c.name, colour) === n)).map((name) => ({ name, hex }))]);
+    setNewColour("");
+  }
   // "Same for every size" boxes on each variant card.
   const [quick, setQuick] = useState<Record<string, { price: string; mrp: string; stock: string }>>({});
   function applyQuick(c: string) {
@@ -370,7 +390,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
           {pieceMode ? (
             <fieldset className="mt-4" data-testid="piece-editor">
               <legend className="label">Pieces you sell, and the colour in stock</legend>
-              <p className="mb-2 text-xs text-ink-soft">Name each piece and pick its colour. Customers see the piece with its colour, like “Top (Black)”, and a set of top + bottom is offered automatically. Changing a colour keeps the stock and prices.</p>
+              <p className="mb-2 text-xs text-ink-soft">One row for each piece in each colour you have, like Top in Black and Top in Navy. A set (top + bottom of the same colour) is offered automatically, so you don&apos;t need to add a Set row. Changing a colour keeps the stock and prices.</p>
               <div className="space-y-2">
                 {colours.map((c, i) => { const sp = splitPiece(c.name); return (
                   <div key={c.name} className="grid grid-cols-[1fr_auto] items-end gap-2 rounded-sm border border-line p-2.5 sm:flex sm:flex-wrap sm:items-center">
@@ -395,7 +415,14 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
                 <button type="button" className="btn btn-white btn-sm" onClick={() => addPiece("Top, V-neck")}><Plus size={14} aria-hidden /> Another top style</button>
                 {!colours.length && <button type="button" className="btn btn-white btn-sm" onClick={sellByColour}>Sell by colour instead</button>}
               </div>
-              {customerSees.length > 0 && <p className="mt-3 rounded-sm bg-sand-soft p-2.5 text-sm" data-testid="customer-sees"><b>Customers will see:</b> {customerSees.join(" · ")}</p>}
+              <div className="mt-3 flex flex-wrap items-end gap-2 rounded-sm border border-dashed border-line p-2.5">
+                <label className="block"><span className="mb-0.5 block text-xs font-semibold">Have it in another colour too?</span>
+                  <input aria-label="Another colour for every piece" list="piece-colours" className="input w-44 py-2" placeholder="e.g. Navy" value={newColour} onChange={(e) => setNewColour(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addColourToPieces(); } }} />
+                </label>
+                <button type="button" className="btn btn-white btn-sm" onClick={addColourToPieces}><Plus size={14} aria-hidden /> Add this colour to every piece</button>
+                <span className="w-full text-xs text-ink-soft">Adds each piece again in that colour, with its own stock and prices. Remove any piece you don&apos;t have in it.</span>
+              </div>
+              {customerSees.length > 0 && <div className="mt-3 rounded-sm bg-sand-soft p-2.5 text-sm" data-testid="customer-sees"><b>Customers pick a piece, then its colour:</b><ul className="mt-1 list-disc pl-5">{customerSees.map((x) => <li key={x}>{x}</li>)}</ul></div>}
             </fieldset>
           ) : (
           <fieldset className="mt-4">
@@ -467,16 +494,16 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
             })}
           </div>
           {C.length > 1 && C[0] !== PLAIN && <button type="button" className="mt-2 text-sm font-medium underline" onClick={() => copyPrices(C[0])}>Copy {C[0]}&apos;s prices to every {pieceMode ? "piece" : f.option2Label.toLowerCase()}</button>}
-          {pieceMode && bottomPiece && colours.some((t) => isTop(t.name)) && (
+          {pieceMode && autoSets.length > 0 && (
             <div className="mt-3 rounded-sm bg-sand-soft p-3 text-sm" data-testid="set-prices">
               <p className="font-semibold">What a set costs customers <span className="font-normal text-ink-soft">(top + bottom, worked out for you)</span></p>
               <ul className="mt-1 space-y-0.5">
-                {colours.filter((t) => isTop(t.name)).map((t) => (
-                  <li key={t.name}><span className="font-medium">{setName(t.name, bottomPiece)}:</span>{" "}
+                {autoSets.map(({ name, set: [top, bottomPiece] }) => (
+                  <li key={name}><span className="font-medium">{name}:</span>{" "}
                     {S.map((sz) => {
                       const v = (c: string, fld: "price" | "mrp") => Number(meta[key(sz, c)]?.[fld] || (fld === "price" ? f.price : f.compareAtPrice) || 0);
-                      const tp = v(t.name, "price"), bp = v(bottomPiece, "price");
-                      const price = tp && bp ? tp + bp : 0, mrp = v(t.name, "mrp") && v(bottomPiece, "mrp") ? v(t.name, "mrp") + v(bottomPiece, "mrp") : 0;
+                      const tp = v(top, "price"), bp = v(bottomPiece, "price");
+                      const price = tp && bp ? tp + bp : 0, mrp = v(top, "mrp") && v(bottomPiece, "mrp") ? v(top, "mrp") + v(bottomPiece, "mrp") : 0;
                       return <span key={sz} className="mr-3 inline-block whitespace-nowrap">{sz !== FREE && `${sz.replace(/\s*\(.*\)$/, "")} `}{price ? `₹${price}` : <span className="text-ink-soft">– (price both pieces)</span>}{price && mrp > price ? <span className="text-ink-soft"> (MRP ₹{mrp})</span> : null}</span>;
                     })}
                   </li>

@@ -65,7 +65,7 @@ function NotifyForm({ product, variant, soon = false, inStock = [], otherColors 
         <p className="flex flex-wrap items-center gap-2 font-bold uppercase"><Bell size={18} aria-hidden /> Coming soon{product.launchNote && <span className="text-sm font-semibold normal-case text-ink-soft">· {product.launchNote}</span>}</p>
       ) : <p className="flex items-center gap-2 font-semibold"><Bell size={18} aria-hidden /> {soldLabel(product, variant)}</p>}
       {!soon && otherColors.length > 0 && variant && (
-        <p className="mt-1 text-sm">This size is in stock in {otherColors.map((c, i) => <span key={c}>{i ? ", " : ""}<button type="button" className="font-semibold underline" onClick={() => onColor?.(c)}>{c}</button></span>)}.</p>
+        <p className="mt-1 text-sm">This size is in stock in {otherColors.map((c, i) => <span key={c}>{i ? ", " : ""}<button type="button" className="font-semibold underline" onClick={() => onColor?.(c)}>{parseChoice(c).colour ?? c}</button></span>)}.</p>
       )}
       {!soon && inStock.length > 0 && <p className="mt-1 text-sm text-ink-soft">In stock: {inStock.join(", ")}</p>}
       {state === "done" ? (
@@ -93,26 +93,29 @@ function NotifyForm({ product, variant, soon = false, inStock = [], otherColors 
 /** A listing sold as separate Top and Bottom pieces also offers both together. A set has no stock of its own: it takes one of each piece. */
 export const SET = "Set (Top + Bottom)";
 /** Piece names that are a lower half; any name ending in "top" is an upper half ("Top", "V-neck top"). */
-import { isBottom, isTop, setName } from "@/lib/sets";
+import { parseChoice, pieceChoices } from "@/lib/sets";
 
 export function ProductDetail({ brand, product: p, images, variants, rating, wished, settings, tiers = [], initial, promo }: Props) {
   const router = useRouter();
   const { add } = useCart();
   const sizes = useMemo(() => [...new Set(variants.map((v) => v.option1))], [variants]);
   // A listing sold as tops and a bottom also offers each top with the bottom as a set: "Set (Top + Bottom)".
-  const { colors, sets } = useMemo(() => {
+  // Pieces are picked in two steps: the piece (Set / Top / Bottom), then the colours that piece comes in.
+  const { colors, sets, pieces } = useMemo(() => {
     const m = new Map<string, string | null>();
     variants.forEach((v) => { if (v.option2 !== "Default") m.set(v.option2, v.colorHex); });
-    const list = [...m].map(([name, hex]) => ({ name, hex }));
-    const bottom = list.find((c) => isBottom(c.name))?.name;
+    const pieces = pieceChoices([...m.keys()]);
     const sets = new Map<string, [string, string]>();
-    if (bottom) for (const c of list) if (isTop(c.name)) sets.set(setName(c.name, bottom), [c.name, bottom]);
-    return { colors: [...[...sets.keys()].map((name) => ({ name, hex: null })), ...list], sets };
+    if (!pieces) return { colors: [...m].map(([name, hex]) => ({ name, hex })), sets, pieces };
+    for (const c of pieces) if (c.set) sets.set(c.name, c.set);
+    return { colors: pieces.map((c) => ({ name: c.name, hex: m.get(c.name) ?? (c.set ? m.get(c.set[0]) ?? null : null) })), sets, pieces };
   }, [variants]);
+  const choiceOf = (name: string) => pieces?.find((c) => c.name === name);
+  const pieceBases = pieces ? [...new Set(pieces.map((c) => c.base))] : [];
   const isSet = (c: string) => sets.has(c);
   const hasSet = sets.size > 0;
   // Text choices (Top / Bottom / Set) are shown as buttons, real colours as swatches.
-  const asText = colors.length > 0 && colors.every((c) => !c.hex || isTop(c.name) || isBottom(c.name));
+  const asText = colors.length > 0 && colors.every((c) => !c.hex);
   /** The variant for a size and choice; for a set, a combined view of its top and bottom. */
   const pick = (s: string, c: string): Variant | null => {
     const parts = sets.get(c);
@@ -249,7 +252,51 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           </div>
         )}
 
-        {colors.length > 0 && (
+        {pieces ? (() => {
+          const now = choiceOf(color);
+          const inStockAny = (name: string) => sizes.some((s) => (pick(s, name)?.stock ?? 0) > 0);
+          const ofBase = (base: string) => pieces.filter((c) => c.base === base);
+          /** Switching piece keeps the colour when that piece has it, else its first colour in stock. */
+          const choosePiece = (base: string) => {
+            const opts = ofBase(base);
+            const keep = opts.find((c) => c.colour === now?.colour) ?? opts.find((c) => inStockAny(c.name)) ?? opts[0];
+            if (keep) pickColor(keep.name);
+          };
+          const shades = now ? ofBase(now.base).filter((c) => c.colour) : [];
+          const hexOf = (name: string) => colors.find((x) => x.name === name)?.hex ?? null;
+          return (
+            <>
+              <fieldset className="mt-5" data-testid="piece-picker">
+                <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{/piece/i.test(p.option2Label) ? "Piece" : p.option2Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{now?.base}</span></legend>
+                <div className="flex flex-wrap gap-2.5">
+                  {pieceBases.map((base) => {
+                    const any = ofBase(base).some((c) => inStockAny(c.name));
+                    return (
+                      <button key={base} type="button" aria-pressed={base === now?.base} onClick={() => choosePiece(base)}
+                        className={`min-h-11 border px-3.5 py-2 text-sm font-semibold ${base === now?.base ? "border-ink bg-ink text-white" : "border-[#cfcfcf] hover:border-ink"} ${any ? "" : "text-ink/40 line-through"}`}>{base}</button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {shades.length > 0 && (
+                <fieldset className="mt-5" data-testid="colour-picker">
+                  <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">Colour: <span className="font-semibold normal-case tracking-normal text-ink-soft">{now?.colour}</span></legend>
+                  <div className="flex flex-wrap gap-2.5">
+                    {shades.map((c) => {
+                      const any = inStockAny(c.name), hex = hexOf(c.name);
+                      return (
+                        <button key={c.name} type="button" aria-pressed={c.name === color} aria-label={`${c.colour}${any ? "" : ", sold out"}`} onClick={() => pickColor(c.name)}
+                          className={`inline-flex min-h-11 items-center gap-2 border px-3 py-2 text-sm font-semibold ${c.name === color ? "border-ink ring-1 ring-ink" : "border-[#cfcfcf] hover:border-ink"} ${any ? "" : "text-ink/40 line-through"}`}>
+                          {hex && <span aria-hidden className="size-5 shrink-0 rounded-full border border-black/15" style={{ background: hex }} />}{c.colour}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+            </>
+          );
+        })() : colors.length > 0 && (
           <fieldset className="mt-5">
             <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{p.option2Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{color}</span></legend>
             <div className="flex flex-wrap gap-2.5">
@@ -292,7 +339,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
         <div className="mt-5" aria-live="polite">
           {sold ? (
             <NotifyForm key={variant?.id ?? "all"} product={p} variant={soon ? null : alertVariant} soon={soon} inStock={nothingLeft || soon ? [] : sizes.filter((s) => (pick(s, color)?.stock ?? 0) > 0)}
-              otherColors={nothingLeft || soon || !variant ? [] : colors.map((c) => c.name).filter((c) => c !== color && (pick(variant.option1, c)?.stock ?? 0) > 0)} onColor={pickColor} />
+              otherColors={nothingLeft || soon || !variant ? [] : colors.map((c) => c.name).filter((c) => c !== color && (!pieces || choiceOf(c)?.base === choiceOf(color)?.base) && (pick(variant.option1, c)?.stock ?? 0) > 0)} onColor={pickColor} />
           ) : (
             <>
               {choosing && <p className={`mb-3 text-sm font-medium ${sizeError ? "text-clay" : "text-ink-soft"}`} role={sizeError ? "alert" : undefined}>{sizeError ? `Please select a ${p.option1Label.toLowerCase()} first.` : `Select a ${p.option1Label.toLowerCase()} to see availability.`}</p>}
