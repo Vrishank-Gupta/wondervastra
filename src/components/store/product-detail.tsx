@@ -14,6 +14,8 @@ import { useCart } from "./cart-context";
 import { QtyStepper } from "./cart-drawer";
 import { Countdown } from "./countdown";
 import { DeliveryCheck } from "./delivery-check";
+import { PackBuilder, type Pack } from "./pack-builder";
+import { swatchFor } from "@/lib/combos";
 
 type Variant = {
   id: string; option1: string; option2: string; colorHex: string | null; sku: string | null;
@@ -24,6 +26,8 @@ type Product = {
   option1Label: string; option2Label: string; deliveryMode: "free" | "flat"; deliveryCharge: number; codAllowed: boolean; returnable: boolean;
   showStockCount: boolean; lowStockThreshold: number; maxPerOrder: number | null; maxPerCustomer: number | null; forceOutOfStock: boolean; comingSoon: boolean; launchNote: string | null;
   minPieces?: number; comboAbove?: number | null;
+  /** Make-your-own packs: the buyer picks a pack size, a size, then a colour for each piece. */
+  packs?: Pack[];
 };
 type Props = {
   brand?: { name: string; slug: string; isHouse: boolean; logo?: string | null } | null;
@@ -37,6 +41,8 @@ type Props = {
     seller?: { name: string; place: string | null; phone: string | null; tel: string | null } };
   /** Cart offers, cheapest threshold first: "₹1,000+ → 10% off". */
   tiers?: { minSubtotal: number; minPieces: number; label: string; reward: string }[];
+  /** Sold at a combo price (packs): cart offers and coupons don't apply on top. */
+  combo?: boolean;
   /** A running campaign (lib/promo.ts): shown as a sale box under the price. */
   promo?: { name: string; endsAt: number; ends: string } | null;
 };
@@ -95,7 +101,7 @@ export const SET = "Set (Top + Bottom)";
 /** Piece names that are a lower half; any name ending in "top" is an upper half ("Top", "V-neck top"). */
 import { parseChoice, pieceChoices } from "@/lib/sets";
 
-export function ProductDetail({ brand, product: p, images, variants, rating, wished, settings, tiers = [], initial, promo }: Props) {
+export function ProductDetail({ brand, product: p, images, variants, rating, wished, settings, tiers = [], initial, promo, combo = false }: Props) {
   const router = useRouter();
   const { add } = useCart();
   const sizes = useMemo(() => [...new Set(variants.map((v) => v.option1))], [variants]);
@@ -141,6 +147,9 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
   const variant = pick(size, color);
   const soon = p.comingSoon;
   const nothingLeft = !variants.some((v) => v.stock > 0);
+  // Make-your-own packs get their own picker (pack, size, a colour per piece) while there's stock to pick from.
+  const packMode = Boolean(p.packs?.length) && !soon && !nothingLeft;
+  const [packPrice, setPackPrice] = useState<{ price: number; mrp: number; label: string } | null>(null);
   const choosing = needsSize && !size && !nothingLeft;
   const sold = soon || nothingLeft || (!choosing && (!variant || variant.stock === 0));
   // Prepaid-only item while online payment isn't live yet: say so instead of letting checkout fail.
@@ -150,8 +159,8 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
   const cap = variant ? Math.min(variant.stock, p.maxPerOrder ?? Infinity, p.maxPerCustomer ?? Infinity) : 0;
   // Before a size is picked, show the chosen piece (or set) in its first size that's in stock.
   const shown = variant ?? pick(sizes.find((sz) => (pick(sz, color)?.stock ?? 0) > 0) ?? sizes[0], color) ?? first;
-  const price = shown?.price ?? 0;
-  const mrp = shown?.mrp ?? 0;
+  const price = packMode && packPrice ? packPrice.price : shown?.price ?? 0;
+  const mrp = packMode && packPrice ? packPrice.mrp : shown?.mrp ?? 0;
   const pct = mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
   const saleEnds = variant?.saleEndsAt ?? first?.saleEndsAt;
   const low = variant && variant.stock > 0 && variant.stock <= p.lowStockThreshold;
@@ -208,6 +217,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
 
         <div className="mt-4 flex flex-wrap items-baseline gap-x-3">
           <span className="text-[1.75rem] font-bold" data-testid="price">{money(price)}</span>
+          {packMode && packPrice && <span className="font-semibold" data-testid="price-for">for {packPrice.label.replace(/^Pack of /, "")}{packPrice.label.startsWith("Pack") ? " pieces" : ""}</span>}
           {mrp > price && <><span className="text-ink-soft">MRP <s>{money(mrp)}</s></span><span className="font-bold text-madder">{pct}% off</span></>}
         </div>
         <p className="text-xs text-ink-soft">Inclusive of all taxes</p>
@@ -234,7 +244,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           </p>
         )}
 
-        {(p.minPieces ?? 1) > 1 && (
+        {(p.minPieces ?? 1) > 1 && !packMode && (
           <div className="mt-3 border border-dashed border-ink/40 bg-sand-soft p-3 text-sm" data-testid="combo">
             <p><b>Sold in {p.minPieces}s.</b> Mix any sizes, tops and trousers{isSet(color) ? ", or take a set" : ""}.</p>
             {(() => {
@@ -252,6 +262,12 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           </div>
         )}
 
+        {packMode ? (
+          <PackBuilder productId={p.id} name={p.name} packs={p.packs!} singles={(p.minPieces ?? 1) <= 1} variants={variants} sizeLabel={p.option1Label} onColour={(c) => { if (tagged) { setColor(c); setImgIdx(0); } }}
+            sizeHeights={p.sizeHeights} maxPerOrder={p.maxPerOrder} maxPerCustomer={p.maxPerCustomer} initialSize={initial?.size} cannotPay={cannotPay} onPrice={setPackPrice}
+            reassurance={<BuyReassurance settings={{ ...settings, codEnabled: codHere, returnWindowDays: p.returnable ? settings.returnWindowDays : 0 }} online={settings.onlinePayments} className="mt-3 md:text-left" />}
+            sizeGuide={<SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeChart?.length ? null : p.sizeGuide} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} name={p.name} />} />
+        ) : <>
         {pieces ? (() => {
           const now = choiceOf(color);
           const inStockAny = (name: string) => sizes.some((s) => (pick(s, name)?.stock ?? 0) > 0);
@@ -308,7 +324,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
                 );
                 return (
                   <button key={c.name} type="button" aria-pressed={c.name === color} aria-label={`${c.name}${any ? "" : ", sold out"}`} title={c.name} onClick={() => pickColor(c.name)}
-                    className={`relative size-9 rounded-full border ${c.name === color ? "border-ink ring-1 ring-ink ring-offset-2" : "border-ink/15"} ${any ? "" : "opacity-40"}`} style={{ background: c.hex ?? "#ddd" }} />
+                    className={`relative size-9 rounded-full border ${c.name === color ? "border-ink ring-1 ring-ink ring-offset-2" : "border-ink/15"} ${any ? "" : "opacity-40"}`} style={{ background: swatchFor(c.name, c.hex) ?? "#ddd" }} />
                 );
               })}
             </div>
@@ -367,8 +383,10 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
             </>
           )}
         </div>
+        </>}
 
-        {tiers.length > 0 && !soon && (
+        {combo && !soon && <p className="mt-4 text-xs text-ink-soft" data-testid="combo-note">Already at a combo price, so cart offers and coupons don&apos;t apply on top.</p>}
+        {tiers.length > 0 && !soon && !combo && (
           <div className="mt-5 bg-sand-soft p-3" data-testid="tiers">
             <p className="text-[13px] font-bold tracking-[0.08em] uppercase">Buy more, save more</p>
             <ul className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2">
@@ -431,7 +449,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
         </div>
       </div>
 
-      {!sold && !cannotPay && (
+      {!sold && !cannotPay && !packMode && (
         <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-line bg-white p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] md:hidden">
           <div className="min-w-14"><p className="text-lg leading-none font-bold">{money(price)}</p>{mrp > price && <s className="text-xs text-ink-soft">{money(mrp)}</s>}</div>
           <button onClick={addCart} className="btn btn-white flex-1 px-2">Add to cart</button>

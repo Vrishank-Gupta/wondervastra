@@ -8,6 +8,7 @@ import { db, schema } from "@/db";
 import { ProductForm } from "@/components/admin/product-form";
 import { PageHead, Panel } from "@/components/admin/ui";
 import { formatDateTime } from "@/lib/format";
+import { formCategories } from "@/lib/catalog";
 
 export const metadata: Metadata = { title: "Edit listing" };
 const str = (n: number | null | undefined, div = 1) => (n == null ? "" : String(n / div));
@@ -28,12 +29,13 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
   return (
     <>
       <PageHead title={p.name} sub={`Last updated ${formatDateTime(p.updatedAt)}`} actions={<Link className="btn btn-white btn-sm" href={`/p/${p.slug}`} target="_blank">View on store</Link>} />
-      <ProductForm categories={cats.filter((c) => c.active || c.id === p.categoryId).map((c) => ({ id: c.id, name: c.name }))} brands={brands.filter((b) => b.active || b.id === p.brandId).map((b) => ({ id: b.id, name: b.name, isHouse: b.isHouse }))} initial={{
+      <ProductForm categories={formCategories(cats, p.categoryId)} brands={brands.filter((b) => b.active || b.id === p.brandId).map((b) => ({ id: b.id, name: b.name, isHouse: b.isHouse }))} initial={{
         id: p.id, name: p.name, slug: p.slug, shortDescription: p.shortDescription ?? "", description: p.description ?? "", categoryId: p.categoryId, brandId: p.brandId ?? "", status: p.status,
         price: str(p.price, 100), compareAtPrice: str(p.compareAtPrice, 100), sizeChart: p.sizeChart, tags: p.tags.join(", "), featured: p.featured, material: p.material ?? "", care: p.care ?? "", sizeGuide: p.sizeGuide ?? "",
         option1Label: p.option1Label, option2Label: p.option2Label, deliveryMode: p.deliveryMode, deliveryCharge: str(p.deliveryCharge, 100), codAllowed: p.codAllowed, returnable: p.returnable,
         forceOutOfStock: p.forceOutOfStock, comingSoon: p.comingSoon, launchNote: p.launchNote ?? "", showStockCount: p.showStockCount, minPieces: p.minPieces > 1 ? String(p.minPieces) : "", comboAbove: str(p.comboAbove, 100), maxPerOrder: str(p.maxPerOrder), maxPerCustomer: str(p.maxPerCustomer), lowStockThreshold: String(p.lowStockThreshold),
         hsnCode: p.hsnCode ?? "", seoTitle: p.seoTitle ?? "", seoDescription: p.seoDescription ?? "", sizeHeights: p.sizeHeights ?? {},
+        packs: (p.packs ?? []).map((k) => ({ pieces: String(k.pieces), price: str(k.price, 100) })),
         images: imgs.map((i) => ({ url: i.url, alt: i.alt ?? p.name, forOption: i.forOption ?? null })),
         variants: vars.filter((v) => v.active).map((v) => ({ id: v.id, sku: v.sku ?? "", option1: v.option1, option2: v.option2, colorHex: v.colorHex ?? "", price: str(v.price, 100), mrp: str(v.mrp, 100), minPrice: str(v.minPrice, 100), stock: String(v.stock), active: v.active })),
       }} />

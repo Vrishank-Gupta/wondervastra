@@ -150,7 +150,7 @@ export function buildOrderMessage(event: OrderEventName, o: Order, opts: { order
         heading: "Delivered. Stay warm!",
         lines: fill([
           progress,
-          `Your order has been delivered. We hope everyone loves their new thermals.`,
+          `Your order has been delivered. We hope everyone loves their new things.`,
           opts.deliveryFeedback ? "Got a moment? Rate your items and your delivery. It helps other families choose the right size." : null,
           until ? noteBlock(`Not the right fit? You can return unused items until <b>${day(until)}</b>. Start it from your order page with a photo.`, "plain") : null,
           itemList,

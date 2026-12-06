@@ -64,7 +64,12 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
           </p>
         )}
         {p.setOf2 && <p className="text-[11px] text-ink-soft">Set of top + bottom{p.piecePrice ? ` · or ${money(p.piecePrice)} a piece` : ""}</p>}
-        {(p.minPieces ?? 1) > 1 && <p className="mt-0.5 inline-block bg-sand-soft px-1.5 py-0.5 text-[11px] font-semibold">Sold in {p.minPieces}s · mix any sizes</p>}
+        {p.pack
+          ? <p className="mt-0.5 inline-block bg-gold-soft px-1.5 py-0.5 text-[11px] font-semibold text-maroon" data-testid="card-pack">{(p.minPieces ?? 1) > 1 ? `Pack of ${p.pack.pieces} · pick your colours` : `${p.pack.pieces} for ${money(p.pack.price)} · pick your colours`}</p>
+          : p.readyPacks?.length
+            // Ready-made packs: the price above is for the smallest pack, so say so on the card.
+            ? <p className="mt-0.5 inline-block bg-gold-soft px-1.5 py-0.5 text-[11px] font-semibold text-maroon" data-testid="card-ready-pack">{p.readyPacks.length > 1 ? `Pack of ${p.readyPacks.slice(0, -1).join(", ")} or ${p.readyPacks.at(-1)}` : `Pack of ${p.readyPacks[0]}`}</p>
+            : (p.minPieces ?? 1) > 1 && <p className="mt-0.5 inline-block bg-sand-soft px-1.5 py-0.5 text-[11px] font-semibold">Sold in {p.minPieces}s · mix any sizes</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold">
           {p.colors.length > 1 && (
             <span className="flex items-center gap-1" aria-label={`${p.colors.length} colours`}>

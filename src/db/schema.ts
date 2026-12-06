@@ -20,7 +20,12 @@ export const categories = sqliteTable("categories", {
   description: text("description"),
   image: text("image"),
   accent: text("accent").notNull().default("#FFC21A"),
+  /** A sub-range sits under a main range (Socks → Ankle socks); null for a main range. One level deep. */
   parentId: text("parent_id"),
+  /** Who it's for, which menu(s) it sits under: "men", "women", "kids", "all", or several joined by commas ("men,women"). */
+  audience: text("audience"),
+  /** The sizes listings in this range come in ("2–3 Y", "S"...), offered as taps on the listing form. Sub-ranges use their main range's when empty. */
+  sizes: text("sizes", { mode: "json" }).$type<string[]>().notNull().default([]),
   sortOrder: integer("sort_order").notNull().default(0),
   active: bool("active").notNull().default(true),
   /** Show the category as "Coming soon" even before it has any listings (e.g. a range that's launching next). */
@@ -88,6 +93,11 @@ export const products = sqliteTable(
     lowStockThreshold: integer("low_stock_threshold").notNull().default(5),
     /** Sold in sets (kids' wear): fewest pieces of this listing per order, waived when the whole cart is above `comboAbove`. `comboFrom` is unused. */
     minPieces: integer("min_pieces").notNull().default(1),
+    /**
+     * Make-your-own packs: the buyer picks how many pieces, then a colour for each. Each pack size has its
+     * own price; its MRP is its pieces' MRPs added up. Empty for listings sold as single pieces or ready-made combos.
+     */
+    packs: text("packs", { mode: "json" }).$type<{ pieces: number; price: number }[]>().notNull().default([]),
     comboFrom: integer("combo_from"),
     comboAbove: integer("combo_above"),
     hsnCode: text("hsn_code"),
@@ -345,6 +355,8 @@ export const orderItems = sqliteTable(
     image: text("image"),
     unitPrice: integer("unit_price").notNull(),
     unitMrp: integer("unit_mrp").notNull(),
+    /** This line's share of a make-your-own pack saving (paise, whole line), so refunds and GST give it to the right pieces. */
+    packDiscount: integer("pack_discount").notNull().default(0),
     saleName: text("sale_name"),
     qty: integer("qty").notNull(),
   },
@@ -493,6 +505,38 @@ export const reviews = sqliteTable(
     index("reviews_product").on(t.productId, t.status),
     uniqueIndex("reviews_uniq").on(t.orderId, t.productId),
   ],
+);
+
+/**
+ * Customer stories: feedback anyone can post (no order needed, for people who bought at the shop too),
+ * plus order reviews the owner picks for the home page. Nothing shows until the owner approves it, and the
+ * home page carousel shows only the ones ticked "Show on home page". Phone is private, never shown.
+ */
+export const stories = sqliteTable(
+  "stories",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    city: text("city"),
+    phone: text("phone"),
+    rating: integer("rating").notNull(),
+    title: text("title"),
+    body: text("body").notNull(),
+    /** What they bought, in their words or the listing's name. */
+    product: text("product"),
+    productId: text("product_id"),
+    photo: text("photo"),
+    /** "shop": bought at our shop; "online": says they bought online; "order": copied from a real order's review. */
+    boughtAt: text("bought_at", { enum: ["shop", "online", "order"] }).notNull().default("shop"),
+    /** Who wrote it in: the customer on the form, or the owner from a WhatsApp message or a chat at the shop. */
+    source: text("source", { enum: ["form", "admin", "review"] }).notNull().default("form"),
+    status: text("status", { enum: ["pending", "approved", "rejected"] }).notNull().default("pending"),
+    featured: bool("featured").notNull().default(false),
+    /** Higher shows first in the carousel. */
+    sort: integer("sort").notNull().default(0),
+    createdAt: created(),
+  },
+  (t) => [index("stories_home").on(t.status, t.featured, t.sort)],
 );
 
 /** Two touchpoints: right after ordering ("order") and after delivery ("delivery"). */

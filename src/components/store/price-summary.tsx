@@ -44,6 +44,7 @@ export function PriceSummary({ quote }: { quote: Quote }) {
     <dl className="space-y-2">
       {quote.mrpTotal > quote.subtotal && <div className={row}><dt>Items at MRP</dt><dd><s>{money(quote.mrpTotal)}</s></dd></div>}
       <div className={row}><dt>Subtotal</dt><dd className="font-medium">{money(quote.subtotal)}</dd></div>
+      {quote.packSaving > 0 && <div className={`${row} text-pine`} data-testid="pack-saving"><dt>Pack price</dt><dd className="font-medium">−{money(quote.packSaving)}</dd></div>}
       {quote.offer && <div className={`${row} text-pine`}><dt>{quote.offer.name}</dt><dd className="font-medium">−{money(quote.offer.discount)}</dd></div>}
       {quote.coupon && quote.coupon.discount > 0 && <div className={`${row} text-pine`}><dt>Coupon {quote.coupon.code}</dt><dd className="font-medium">−{money(quote.coupon.discount)}</dd></div>}
       <div className={row}><dt>Delivery{quote.shipping === 0 && quote.shippingNote ? <span className="block text-xs text-pine">{quote.shippingNote}</span> : null}</dt><dd className="font-medium">{quote.shipping === 0 ? "FREE" : money(quote.shipping)}</dd></div>

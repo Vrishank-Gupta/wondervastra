@@ -8,6 +8,7 @@ import { ChevronRight, Heart, Home, LayoutGrid, Menu, Search, ShoppingBag, User,
 import { money } from "@/lib/format";
 import { useCart } from "./cart-context";
 import { Logo } from "../brand-logo";
+import { rangesFor, shortRange } from "@/lib/ranges";
 
 export { Logo };
 
@@ -45,11 +46,11 @@ function SearchBox({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => 
       <Search size={18} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" />
       <input
         type="search" enterKeyHint="search" autoComplete="off" aria-label="Search products" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => results.length && setOpen(true)}
-        placeholder="Search thermals, brands…" className="w-full border border-transparent bg-sand py-2.5 pr-3 pl-10 text-base outline-none transition-colors placeholder:text-ink-soft focus:border-ink focus:bg-white md:text-sm"
+        placeholder="Search products, brands…" className="w-full border border-transparent bg-sand py-2.5 pr-3 pl-10 text-base outline-none transition-colors placeholder:text-ink-soft focus:border-ink focus:bg-white md:text-sm"
       />
       {open && q.trim().length >= 2 && (
         <div className="pop-in absolute top-full left-0 z-40 mt-1 w-full overflow-hidden border border-line bg-white shadow-xl shadow-black/10">
-          {results.length === 0 && <p className="p-4 text-sm text-ink-soft">No matches for “{q}”. Try “thermal” or a brand name.</p>}
+          {results.length === 0 && <p className="p-4 text-sm text-ink-soft">No matches for “{q}”. Try a brand, or words like “socks” or “leggings”.</p>}
           {results.map((r) => (
             <Link key={r.slug} href={`/p/${r.slug}`} onClick={() => { setOpen(false); onDone?.(); }} className="flex items-center gap-3 border-b border-line p-2.5 last:border-0 hover:bg-sand-soft">
               <span className="relative h-14 w-11 shrink-0 overflow-hidden bg-sand-soft">{r.image && <Image src={r.image} alt="" fill sizes="44px" className="object-cover" />}</span>
@@ -63,7 +64,67 @@ function SearchBox({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => 
   );
 }
 
-type NavCat = { name: string; slug: string; comingSoon?: boolean };
+type NavCat = { id: string; name: string; slug: string; comingSoon?: boolean; parentId?: string | null; audience?: string | null };
+const WHO = [{ key: "men", label: "Men" }, { key: "women", label: "Women" }, { key: "kids", label: "Kids" }] as const;
+/** Men / Women / Kids, each with its main ranges and their sub-ranges (ranges for everyone go under each). */
+function menus(categories: NavCat[]) {
+  return WHO.map((w) => ({
+    ...w,
+    ranges: rangesFor(categories, w.key).map((m) => ({ ...m, subs: m.subs.filter((c) => !c.comingSoon) })),
+  })).filter((w) => w.ranges.length > 0);
+}
+
+/** Desktop: a menu item that opens a panel of its ranges on hover, focus or tap; Esc closes it. */
+function MegaItem({ m, active, className }: { m: ReturnType<typeof menus>[number]; active: boolean; className: string }) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = () => { if (timer.current) clearTimeout(timer.current); setOpen(true); };
+  const hide = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(false), 120); };
+  return (
+    <div className="relative" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
+      onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <Link href={`/${m.key}`} className={className} aria-haspopup="true" aria-expanded={open}>{m.label}</Link>
+      {open && (
+        <div className="pop-in absolute top-full left-1/2 z-40 w-max max-w-[min(56rem,90vw)] -translate-x-1/2 border border-line bg-white p-5 shadow-xl shadow-black/10" data-testid={`menu-${m.key}`}>
+          <div className="grid auto-cols-[minmax(10rem,auto)] grid-flow-col gap-8">
+            {m.ranges.map((r) => (
+              <div key={r.slug}>
+                <Link href={`/c/${r.slug}`} className="block text-[13px] font-bold tracking-[0.04em] uppercase hover:text-madder" onClick={() => setOpen(false)}>
+                  {shortRange(r.name)}{r.comingSoon && <span className="ml-1.5 bg-gold-light px-1 py-0.5 align-middle text-[10px] leading-none text-wine">Soon</span>}
+                </Link>
+                {r.subs.length > 0 && <ul className="mt-2 space-y-1.5">{r.subs.map((sc) => <li key={sc.slug}><Link href={`/c/${sc.slug}`} className="text-sm text-ink-soft hover:text-ink hover:underline" onClick={() => setOpen(false)}>{sc.name}</Link></li>)}</ul>}
+              </div>
+            ))}
+          </div>
+          <Link href={`/${m.key}`} className="link-quiet mt-4 inline-block" onClick={() => setOpen(false)}>Shop all {m.label.toLowerCase()}</Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Phones: Men / Women / Kids open in place to show their ranges. */
+function MobileSection({ m }: { m: ReturnType<typeof menus>[number] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border-b border-line">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase">
+        {m.label}<ChevronRight size={18} aria-hidden className={`transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <ul className="bg-sand-soft pb-2">
+          <li><Link href={`/${m.key}`} className="block px-6 py-2.5 text-sm font-semibold underline underline-offset-4">Shop all {m.label.toLowerCase()}</Link></li>
+          {m.ranges.map((r) => (
+            <li key={r.slug}>
+              <Link href={`/c/${r.slug}`} className="block px-6 py-2.5 text-sm font-semibold">{shortRange(r.name)}{r.comingSoon && <span className="ml-2 bg-slate px-1.5 py-0.5 align-middle text-[11px] text-white">Soon</span>}</Link>
+              {r.subs.length > 0 && <ul>{r.subs.map((sc) => <li key={sc.slug}><Link href={`/c/${sc.slug}`} className="block py-2 pr-6 pl-10 text-sm text-ink-soft">{sc.name}</Link></li>)}</ul>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function AnnouncementBar({ items, winter = false, sale = false }: { items: string[]; winter?: boolean; sale?: boolean }) {
   if (!items.length) return null;
@@ -102,12 +163,10 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
         <div className="container-x flex items-center gap-3 py-3 lg:gap-8">
           <button aria-label="Open menu" className="-ml-2 grid size-11 place-items-center lg:hidden" onClick={() => setMenu(true)}><Menu size={24} /></button>
           <Link href="/" aria-label="WonderVastra home" className="shrink-0"><Logo className="max-[380px]:[&_svg]:h-7 max-[380px]:[&>span:last-child]:text-[1.05rem]" /></Link>
-          <nav aria-label="Categories" className={`hidden min-w-0 flex-1 items-center overflow-x-auto py-1 lg:flex scrollbar-none ${sale ? "gap-2.5 xl:gap-4" : "gap-4 xl:gap-5"}`}>
+          <nav aria-label="Categories" className={`hidden min-w-0 flex-1 items-center py-1 lg:flex ${sale ? "gap-2.5 xl:gap-4" : "gap-4 xl:gap-5"}`}>
+            {menus(categories).map((m) => <MegaItem key={m.key} m={m} active={pathname === `/${m.key}`} className={navLink(pathname === `/${m.key}`)} />)}
             <Link href="/shop" className={navLink(pathname === "/shop")}>Shop all</Link>
             <Link href="/brands" className={navLink(pathname.startsWith("/brands"))}>Brands</Link>
-            {categories.filter((c) => !c.comingSoon).slice(0, 3).map((c) => { const short = c.name.replace(/\s+thermals?$/i, ""); return <Link key={c.slug} href={`/c/${c.slug}`} aria-label={c.name} className={navLink(pathname === `/c/${c.slug}`)}>{short}</Link>; })}
-            {categories.filter((c) => c.comingSoon).slice(0, 1).map((c) => <Link key={c.slug} href={`/c/${c.slug}`} className={`${navLink(pathname === `/c/${c.slug}`)} hidden items-center gap-1.5 2xl:inline-flex`}>{c.name}<span className="bg-gold-light px-1 py-0.5 text-[10px] leading-none text-wine">Soon</span></Link>)}
-            <Link href="/family-pack" className={navLink(pathname === "/family-pack")}>Family pack</Link>
             {sale
               ? <Link href="/sale" className="shrink-0 whitespace-nowrap bg-[#E3202A] px-2.5 py-1.5 text-[12px] font-bold tracking-[0.08em] text-white uppercase hover:bg-[#4A1420]" title={sale}>Sale</Link>
               : <Link href="/sale" className={`${navLink(pathname === "/sale")} text-madder`}>Sale</Link>}
@@ -135,12 +194,12 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
               <button aria-label="Close menu" className="-mr-2 grid size-11 place-items-center" onClick={() => setMenu(false)}><X size={22} /></button>
             </div>
             <nav className="flex flex-col">
+              {menus(categories).map((m) => <MobileSection key={m.key} m={m} />)}
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href="/shop">Shop all<ChevronRight size={18} aria-hidden /></Link>
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href="/brands">Shop by brand<ChevronRight size={18} aria-hidden /></Link>
-              {categories.map((c) => <Link key={c.slug} className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href={`/c/${c.slug}`}><span>{c.name}{c.comingSoon && <span className="ml-2 bg-slate px-1.5 py-0.5 align-middle text-[11px] text-white">Soon</span>}</span><ChevronRight size={18} aria-hidden /></Link>)}
-              <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href="/family-pack">Family pack<ChevronRight size={18} aria-hidden /></Link>
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] text-madder uppercase" href="/sale">{sale ? `${sale} sale` : "Sale & offers"}<ChevronRight size={18} aria-hidden /></Link>
               <div className="flex flex-col gap-1 bg-sand-soft px-4 py-4 text-sm">
+                <Link className="py-1.5" href="/family-pack">Family thermal pack</Link>
                 <Link className="py-1.5" href="/track">Track order</Link>
                 <Link className="py-1.5" href={loggedIn ? "/account" : "/login"}>{loggedIn ? "My account" : "Log in"}</Link>
                 <Link className="py-1.5" href="/info/contact">Help & contact</Link>

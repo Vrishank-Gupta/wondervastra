@@ -49,11 +49,12 @@ export function ShopWithConfidence({ settings, brands, compact = false }: { sett
   return (
     <section aria-labelledby="confidence" className={compact ? "mt-10" : "container-x pt-12 sm:pt-16"} data-testid="shop-with-confidence">
       <h2 id="confidence" className={compact ? "text-2xl" : "text-3xl sm:text-4xl"}>Shop with confidence</h2>
-      <div className={`mt-4 grid gap-3 ${compact ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
+      {/* On the home page, two across on phones (icon over text) so the five promises don't fill several screens. */}
+      <div className={`mt-4 grid gap-2 sm:gap-3 ${compact ? "sm:grid-cols-2" : "grid-cols-2 lg:grid-cols-3"}`}>
         {points.map((x) => (
-          <div key={x.title} className="flex gap-3 border border-line bg-white p-4">
+          <div key={x.title} className={`flex gap-3 border border-line bg-white ${compact ? "p-4" : "flex-col p-3 sm:flex-row sm:p-4"}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pine-soft text-pine"><x.icon size={20} aria-hidden /></span>
-            <div><p className="font-bold">{x.title}</p><p className="mt-0.5 text-sm leading-snug text-ink-soft">{x.text}</p></div>
+            <div><p className="font-bold">{x.title}</p><p className={`mt-0.5 leading-snug text-ink-soft ${compact ? "text-sm" : "text-xs sm:text-sm"}`}>{x.text}</p></div>
           </div>
         ))}
       </div>

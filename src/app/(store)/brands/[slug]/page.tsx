@@ -20,8 +20,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const [b, sp, s] = await Promise.all([getActiveBrands().then((all) => all.find((x) => x.slug === slug)), searchParams, getSettings()]);
   if (!b) return {};
   return {
-    title: `${b.name} thermals online`,
-    description: `Buy 100% original ${b.name} thermals online, below MRP${b.tagline ? `: ${b.tagline.toLowerCase()}` : ""}. Delivered across ${areaLabel(s)} by WonderVastra.`,
+    title: `${b.name} online`,
+    description: `Buy 100% original ${b.name} online, below MRP${b.tagline ? `: ${b.tagline.toLowerCase()}` : ""}. Delivered across ${areaLabel(s)} by WonderVastra.`,
     alternates: { canonical: `/brands/${b.slug}`, types: { "text/markdown": `/brands/${b.slug}.md` } },
     ...(Object.keys(sp).length ? { robots: { index: false, follow: true } } : {}),
     openGraph: { images: b.image ? [b.image] : undefined },
@@ -43,8 +43,8 @@ export default async function BrandPage({ params, searchParams }: Props) {
     <>
       <JsonLd data={[
         breadcrumbs([{ name: "Home", path: "/" }, { name: "Brands", path: "/brands" }, { name: brand.name, path: `/brands/${brand.slug}` }]),
-        { "@context": "https://schema.org", "@type": "CollectionPage", name: `${brand.name} thermals`, url: abs(`/brands/${brand.slug}`), description: about.intro || undefined, about: { "@type": "Brand", name: brand.name }, isPartOf: { "@id": abs("/#website") } },
-        itemList(`${brand.name} thermals`, cards.filter((c) => c.brandId === brand.id && c.inStock)),
+        { "@context": "https://schema.org", "@type": "CollectionPage", name: brand.name, url: abs(`/brands/${brand.slug}`), description: about.intro || undefined, about: { "@type": "Brand", name: brand.name }, isPartOf: { "@id": abs("/#website") } },
+        itemList(brand.name, cards.filter((c) => c.brandId === brand.id && c.inStock)),
         ...(about.faq.length ? [faqPage(about.faq)] : []),
       ]} />
       <div className={`relative overflow-hidden ${dark ? "bg-ink text-white" : "bg-sand-soft"}`}>

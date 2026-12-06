@@ -28,21 +28,28 @@ export function areaPhrase(s: Pick<StoreSettings, "deliveryAreaName" | "delivery
   return towns.length ? `${a} (${brandPhrase(towns)})` : a;
 }
 /** The ranges on sale, from the live (not coming-soon) category names. */
-export const liveRanges = (cats: { name: string; comingSoon?: boolean }[]) => cats.filter((c) => !c.comingSoon).map((c) => c.name);
+export const liveRanges = (cats: { name: string; comingSoon?: boolean; parentId?: string | null }[]) => cats.filter((c) => !c.comingSoon && !c.parentId).map((c) => c.name);
 const DEFAULT_RANGES = ["Kids' Thermals", "Men's Thermals"];
-/** "kids' thermals for ages 2 to 11, men's thermals and women's thermals" */
-export const rangeLine = (names: string[] = DEFAULT_RANGES) => brandPhrase((names.length ? names : DEFAULT_RANGES).map((n) => (/kid/i.test(n) ? `${n.toLowerCase()} for ages 2 to 11` : n.toLowerCase())));
-/** "kids', men's & women's thermals" */
+/** "kids' thermals for ages 2 to 11, men's thermals, women's leggings and men's socks" */
+export const rangeLine = (names: string[] = DEFAULT_RANGES) => brandPhrase((names.length ? names : DEFAULT_RANGES).map((n) => (/kid/i.test(n) && /thermal/i.test(n) ? `${n.toLowerCase()} for ages 2 to 11` : n.toLowerCase())));
+/** What the ranges are, without who they're for: "kids', men's & women's thermals" while it's all thermals, else "thermals, leggings, night suits & socks". */
 export function rangeShort(names: string[] = DEFAULT_RANGES) {
-  const thermal = names.filter((n) => /thermals?\s*$/i.test(n));
-  const ns = thermal.length ? thermal : DEFAULT_RANGES;
-  const heads = ns.map((n) => n.replace(/\s*thermals?\s*$/i, "").trim());
-  if (heads.some((h) => !h)) return "thermals";
-  const words = heads.map((h) => h.toLowerCase());
-  return `${words.length > 1 ? `${words.slice(0, -1).join(", ")} & ${words[words.length - 1]}` : words[0]} thermals`;
+  const ns = names.length ? names : DEFAULT_RANGES;
+  const join = (ws: string[]) => (ws.length > 1 ? `${ws.slice(0, -1).join(", ")} & ${ws[ws.length - 1]}` : ws[0] ?? "");
+  if (ns.every((n) => /thermals?\s*$/i.test(n))) {
+    const heads = ns.map((n) => n.replace(/\s*thermals?\s*$/i, "").trim());
+    if (heads.some((h) => !h)) return "thermals";
+    return `${join(heads.map((h) => h.toLowerCase()))} thermals`;
+  }
+  // Thermals keep who they're for ("kids', men's & women's thermals"); other ranges by kind ("leggings, socks").
+  const thermalNames = ns.filter((n) => /thermals?\s*$/i.test(n));
+  const thermalHeads = thermalNames.map((n) => n.replace(/\s*thermals?\s*$/i, "").trim().toLowerCase()).filter(Boolean);
+  const thermal = thermalNames.length ? (thermalHeads.length === thermalNames.length ? `${join(thermalHeads)} thermals` : "thermals") : null;
+  const kinds = [...new Set(ns.filter((n) => !/thermals?\s*$/i.test(n)).map((n) => n.replace(/^(men|women|kids|boys|girls|ladies|gents)['’]?s?['’]?\s+/i, "").trim().toLowerCase()).filter(Boolean))];
+  return thermal ? (kinds.length ? `${thermal}, ${join(kinds)}` : thermal) : join(kinds);
 }
 export function seoDescription(brandNames: string[], s: Pick<StoreSettings, "deliveryAreaName" | "deliveryPincodes">, ranges: string[] = DEFAULT_RANGES) {
-  return `WonderVastra is an online store for 100% original branded thermal wear, sold below MRP: ${rangeLine(ranges)}, from ${brandPhrase(brandNames)}. Delivering across ${areaPhrase(s)}.`;
+  return `WonderVastra is an online store for 100% original branded clothing, sold below MRP: ${rangeLine(ranges)}, from ${brandPhrase(brandNames)}. Delivering across ${areaPhrase(s)}.`;
 }
 /** Where we deliver, as schema.org understands it. */
 function served(s: StoreSettings) {
@@ -67,7 +74,7 @@ export function organization(s: StoreSettings, brandNames: string[] = [], ranges
     telephone: b.tel || undefined,
     address: postalAddress(s),
     taxID: b.gstin || undefined,
-    knowsAbout: ["Thermal wear", ...ranges, "Thermal size charts", ...brandNames.map((n) => `${n} thermals`)],
+    knowsAbout: [...ranges, ...(ranges.some((r) => /thermal/i.test(r)) ? ["Thermal wear", "Thermal size charts"] : []), ...brandNames],
     areaServed: served(s),
     currenciesAccepted: "INR",
     sameAs: [s.instagramUrl, s.facebookUrl].filter(Boolean),

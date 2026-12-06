@@ -25,7 +25,12 @@ export type Buyable = {
   description: string; images: string[];
   minPieces: number;
   sizes: string[];
+  /** What the shopper picks, once each, in the product page's order. */
   picks: string[];
+  /** The same, split into the piece (Set, Top, Bottom) and its colour. */
+  options: { name: string; piece: string; colour: string | null }[];
+  /** Make-your-own pack prices (smallest first); empty when sold one at a time. */
+  packs: { pieces: number; price: number }[];
   choices: Choice[];
 };
 
@@ -54,7 +59,11 @@ export async function getBuyables(slug?: string): Promise<Buyable[]> {
         }
       }
     }
-    const sets = [...new Set(choices.filter((x) => x.isSet).map((x) => x.pick))];
+    // Each option once (an owner's "Set (Grey)" is both a variant and a set), as piece + colour.
+    const seen = new Set<string>();
+    const options = (pieceChoices(kinds) ?? kinds.map((n) => ({ name: n, base: n, colour: null })))
+      .map((x) => ({ name: x.name, piece: x.base, colour: x.colour }))
+      .filter((x) => { const k = `${x.piece}|${x.colour ?? ""}`.toLowerCase().replace(/\s+/g, " "); return !seen.has(k) && !!seen.add(k); });
     out.push({
       id: p.id, slug: p.slug, name: p.name, fullName: withBrand(p.name, brand?.name), brand: brand?.name ?? null,
       categoryName: c.categoryName, categorySlug: c.categorySlug,
@@ -62,7 +71,8 @@ export async function getBuyables(slug?: string): Promise<Buyable[]> {
       description: (p.shortDescription || p.description || "").replace(/\s+/g, " ").trim(),
       images: images.map((i) => i.url),
       minPieces: p.minPieces ?? 1,
-      sizes, picks: [...sets, ...kinds], choices,
+      sizes, picks: options.map((o) => o.name), options, choices,
+      packs: [...(p.packs ?? [])].sort((a, b) => a.pieces - b.pieces),
     });
   }
   return out;

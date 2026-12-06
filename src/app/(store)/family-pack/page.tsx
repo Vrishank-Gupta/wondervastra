@@ -22,8 +22,9 @@ export default async function FamilyPackPage() {
         {tiers.length > 0 && <> More pieces means more off: {tiers.map((t) => `${t.minPieces} pieces ${t.reward.replace(/ off.*$/, "")}`).join(", ")} extra, on top of our prices.</>}
       </p>
       <FamilyPack
-        products={items.map((b) => ({
-          id: b.id, slug: b.slug, name: b.fullName, kids: b.kids, image: b.images[0] ?? null, minPieces: b.minPieces, sizes: b.sizes, picks: b.picks,
+        // Thermals only: one per person, as a top, a bottom or a set. Socks, leggings and make-your-own packs have their own pages.
+        products={items.filter((b) => !b.packs.length && (/thermal|warmer/i.test(`${b.categoryName} ${b.name}`) || b.options.some((o) => /^set\b|\btop\b|^bottom$/i.test(o.piece)))).map((b) => ({
+          id: b.id, slug: b.slug, name: b.fullName, kids: b.kids, image: b.images[0] ?? null, minPieces: b.minPieces, sizes: b.sizes, picks: b.options,
           choices: b.choices.map((c) => ({ pick: c.pick, size: c.size, ids: c.variantIds, pieces: c.pieces, price: c.price, mrp: c.mrp, stock: c.stock })),
         }))}
         tiers={tiers.map((t) => ({ pieces: t.minPieces, reward: t.reward }))}

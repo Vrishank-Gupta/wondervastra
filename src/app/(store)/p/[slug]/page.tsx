@@ -7,14 +7,17 @@ import { business } from "@/lib/business";
 import { ShopWithConfidence } from "@/components/store/trust";
 import { capabilities } from "@/lib/capabilities";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { Star } from "lucide-react";
 import { ProductDetail } from "@/components/store/product-detail";
 import { ProductGrid } from "@/components/store/product-grid";
 import { RecentlyViewed } from "@/components/store/recently-viewed";
 import { wishedIds } from "@/components/store/listing";
-import { getAllCards, getLiveOffers, getProductBySlug } from "@/lib/catalog";
+import { getActiveCategories, getAllCards, getLiveOffers, getProductBySlug } from "@/lib/catalog";
+import { whoOf, WHO_LABEL } from "@/lib/ranges";
+import { PRODUCT_REDIRECTS } from "@/lib/slug-redirects";
+import { readyPackPieces } from "@/lib/combos";
 import { areaLabel } from "@/lib/delivery-area";
 import { offerTiers } from "@/lib/pricing";
 import { formatDate, money } from "@/lib/format";
@@ -47,8 +50,10 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const { slug } = await params;
   const sp = (await searchParams) ?? {};
   const d = await getProductBySlug(slug);
+  if (!d && PRODUCT_REDIRECTS[slug]) permanentRedirect(`/p/${PRODUCT_REDIRECTS[slug]}`);
   if (!d) notFound();
   const { product: p, images, variants, category, brand, reviews } = d;
+  const isCombo = Boolean(p.packs?.length) || variants.some((v) => readyPackPieces(v.option2) != null);
   const [settings, cards, wished, offers, [facts]] = await Promise.all([getSettings(), getAllCards(), wishedIds(), getLiveOffers(), guideProducts(p.slug)]);
   const faq = facts ? productFaq(facts, settings, { returnable: p.returnable }) : [];
   const related = cards.filter((c) => c.categoryId === p.categoryId && c.id !== p.id && c.inStock).slice(0, 4);
@@ -58,6 +63,12 @@ export default async function ProductPage({ params, searchParams }: Props) {
 
   const maxPrice = variants.length ? Math.max(...variants.map((v) => v.price)) : p.price;
   const fullName = withBrand(p.name, brand?.name);
+  const packOnly = p.packs?.length && p.minPieces > 1 ? [...p.packs].sort((a, b) => a.pieces - b.pieces)[0] : null;
+  // Sub-categories show their main category in the trail: Shop / Men's Socks / Ankle socks.
+  const liveCats = await getActiveCategories();
+  const parentCat = category?.parentId ? liveCats.find((c) => c.id === category.parentId) ?? null : null;
+  // …and the Men / Women / Kids group first: Men / Men's Thermals / product.
+  const who = whoOf(liveCats.find((c) => c.id === category?.id));
   const url = `${siteUrl()}/p/${p.slug}`;
   const inStock = !p.comingSoon && !p.forceOutOfStock && variants.some((v) => v.stock > 0);
   const saleEnds = variants.find((v) => v.saleEndsAt)?.saleEndsAt;
@@ -83,20 +94,23 @@ export default async function ProductPage({ params, searchParams }: Props) {
     audience: p.tags.includes("baby") || p.tags.includes("boys") || p.tags.includes("girls") || p.tags.includes("kids")
       ? { "@type": "PeopleAudience", suggestedMinAge: p.tags.includes("baby") ? 0 : 2, suggestedMaxAge: p.tags.includes("baby") ? 2 : 14, ...(p.tags.includes("boys") && !p.tags.includes("girls") ? { suggestedGender: "male" } : p.tags.includes("girls") && !p.tags.includes("boys") ? { suggestedGender: "female" } : {}) }
       : undefined,
-    offers: minPrice === maxPrice
+    // A pack-only listing can't be bought as one piece: its price is the smallest pack's.
+    offers: packOnly
+      ? { "@type": "Offer", price: (packOnly.price / 100).toFixed(2), eligibleQuantity: { "@type": "QuantitativeValue", value: packOnly.pieces, unitText: "pieces" }, ...offer }
+      : minPrice === maxPrice
       ? { "@type": "Offer", price: (minPrice / 100).toFixed(2), ...offer }
       : { "@type": "AggregateOffer", lowPrice: (minPrice / 100).toFixed(2), highPrice: (maxPrice / 100).toFixed(2), offerCount: variants.length, ...offer },
     ...(reviews.length ? {
       aggregateRating: { "@type": "AggregateRating", ratingValue: avg.toFixed(1), reviewCount: reviews.length },
       review: reviews.slice(0, 5).map((r) => ({ "@type": "Review", author: { "@type": "Person", name: r.name }, reviewRating: { "@type": "Rating", ratingValue: r.rating }, reviewBody: r.body ?? undefined })),
     } : {}),
-  }, ...(faq.length ? [faqPage(faq)] : []), breadcrumbs([{ name: "Home", path: "/" }, ...(category ? [{ name: category.name, path: `/c/${category.slug}` }] : [{ name: "Shop", path: "/shop" }]), { name: fullName, path: `/p/${p.slug}` }])];
+  }, ...(faq.length ? [faqPage(faq)] : []), breadcrumbs([{ name: "Home", path: "/" }, ...(who ? [{ name: WHO_LABEL[who], path: `/${who}` }] : []), ...(parentCat ? [{ name: parentCat.name, path: `/c/${parentCat.slug}` }] : []), ...(category ? [{ name: category.name, path: `/c/${category.slug}` }] : [{ name: "Shop", path: "/shop" }]), { name: fullName, path: `/p/${p.slug}` }])];
 
   return (
     <div className="container-x py-4 sm:py-6">
       <JsonLd data={jsonLd} />
       <nav aria-label="Breadcrumb" className="mb-3 truncate text-xs font-medium text-ink-soft">
-        <Link href="/shop" className="-my-2 inline-block py-2 hover:underline">Shop</Link>{brand && <> / <Link href={`/brands/${brand.slug}`} className="hover:underline">{brand.name}</Link></>}{category && <> / <Link href={`/c/${category.slug}`} className="hover:underline">{category.name}</Link></>} / <span>{p.name}</span>
+        {who ? <Link href={`/${who}`} className="-my-2 inline-block py-2 hover:underline">{WHO_LABEL[who]}</Link> : <Link href="/shop" className="-my-2 inline-block py-2 hover:underline">Shop</Link>}{parentCat && <> / <Link href={`/c/${parentCat.slug}`} className="hover:underline">{parentCat.name}</Link></>}{category && <> / <Link href={`/c/${category.slug}`} className="hover:underline">{category.name}</Link></>} / <span>{p.name}</span>
       </nav>
       <ProductDetail
         brand={brand ? { name: brand.name, slug: brand.slug, isHouse: brand.isHouse, logo: brand.logo } : null}
@@ -104,14 +118,16 @@ export default async function ProductPage({ params, searchParams }: Props) {
           id: p.id, name: p.name, slug: p.slug, shortDescription: p.shortDescription, description: p.description, material: p.material, care: p.care, sizeGuide: p.sizeGuide, sizeChart: p.sizeChart, sizeHeights: p.sizeHeights ?? {},
           option1Label: p.option1Label, option2Label: p.option2Label, deliveryMode: p.deliveryMode, deliveryCharge: p.deliveryCharge, codAllowed: p.codAllowed, returnable: p.returnable,
           showStockCount: p.showStockCount, lowStockThreshold: p.lowStockThreshold, maxPerOrder: p.maxPerOrder, maxPerCustomer: p.maxPerCustomer, forceOutOfStock: p.forceOutOfStock, comingSoon: p.comingSoon, launchNote: p.launchNote,
-          minPieces: p.minPieces, comboAbove: p.comboAbove,
+          minPieces: p.minPieces, comboAbove: p.comboAbove, packs: p.packs ?? [],
         }}
         images={images.map((i) => ({ url: i.url, alt: i.alt, forOption: i.forOption }))}
         variants={variants}
         rating={{ avg, count: reviews.length }}
         wished={wished.includes(p.id)}
         settings={{ codEnabled: settings.codEnabled, codFee: settings.codFee, codMaxOrder: settings.codMaxOrder, seller: (() => { const b = business(settings); return { name: b.name, place: b.address, phone: b.phone, tel: b.tel }; })(), onlinePayments: capabilities().onlinePayments, dispatchDays: settings.dispatchDays, deliveryDaysMin: settings.deliveryDaysMin, deliveryDaysMax: settings.deliveryDaysMax, returnWindowDays: settings.returnWindowDays, deliveryArea: areaLabel(settings), areaRestricted: Boolean(settings.deliveryPincodes.trim()) }}
-        tiers={offerTiers(offers)}
+        // Combos (make-your-own packs, ready-made "Pack of 4") are at a combo price: no further offers, only free delivery.
+        tiers={isCombo ? offerTiers(offers).filter((t) => t.reward.startsWith("Free")) : offerTiers(offers)}
+        combo={isCombo}
         promo={(() => { const x = activePromo(); return x ? { name: x.name, endsAt: x.endsAt, ends: x.ends } : null; })()}
         initial={{ size: typeof sp.size === "string" ? sp.size : undefined, pick: typeof sp.pick === "string" ? sp.pick : undefined }}
       />

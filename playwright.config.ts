@@ -41,7 +41,8 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: { baseURL: "http://localhost:3100", trace: "retain-on-failure", screenshot: "only-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Claude Code cloud sessions come with Chrome installed (CHROME_PATH); elsewhere Playwright's own Chromium is used.
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], ...(process.env.CLAUDE_CODE_REMOTE === "true" && process.env.CHROME_PATH ? { launchOptions: { executablePath: process.env.CHROME_PATH } } : {}) } }],
   webServer: {
     command: `rm -rf data/e2e.db* data/e2e-uploads && npx tsx scripts/migrate.ts && npx tsx scripts/seed.ts && ${serve}`,
     url: "http://localhost:3100",

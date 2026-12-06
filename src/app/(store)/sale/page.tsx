@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const promo = activePromo();
   return {
     title: name,
-    description: `${name} on every listing: original branded thermals below MRP, extra savings when you pick more pieces, and free delivery across Delhi NCR at WonderVastra.${promo ? ` ${promo.ends}.` : ""}`,
+    description: `${name} on every listing: original branded clothing below MRP, extra savings when you pick more pieces, and free delivery across Delhi NCR at WonderVastra.${promo ? ` ${promo.ends}.` : ""}`,
     alternates: { canonical: "/sale", types: { "text/markdown": "/sale.md" } },
     ...(promo ? { openGraph: { images: [{ url: promo.poster, width: 1080, height: 1350, alt: promo.alt }] } } : {}),
   };

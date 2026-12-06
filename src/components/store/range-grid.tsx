@@ -31,10 +31,11 @@ export function RangeGrid({ title, tabs, wished = [] }: { title: string; tabs: {
         </div>
       )}
       <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {tab.items.map((p) => <ProductCard key={p.id} p={p} wished={wished.includes(p.id)} />)}
+        {/* Phones show three rows (6 styles) so the page stays short; the button below opens the rest. */}
+        {tab.items.map((p, n) => <div key={p.id} className={n >= 6 ? "max-sm:hidden" : undefined}><ProductCard p={p} wished={wished.includes(p.id)} /></div>)}
       </div>
       <div className="mt-6 flex justify-center">
-        <Link href={tab.href} className="btn btn-white">Shop all {tab.label === "All" ? "thermals" : `${tab.label.toLowerCase()} thermals`} <ArrowRight size={16} aria-hidden /></Link>
+        <Link href={tab.href} className="btn btn-white">Shop all {tab.label === "All" ? "products" : tab.label.toLowerCase()} <ArrowRight size={16} aria-hidden /></Link>
       </div>
     </section>
   );

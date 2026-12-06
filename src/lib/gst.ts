@@ -18,7 +18,8 @@ const split = (gross: number, rate: number) => {
 };
 
 export function gstBreakup(input: {
-  items: { name: string; hsnCode: string | null; unitPrice: number; qty: number }[];
+  /** packDiscount: the line's own make-your-own pack saving, taken off that line before the cart-wide discount is shared. */
+  items: { name: string; hsnCode: string | null; unitPrice: number; qty: number; packDiscount?: number; combo?: boolean }[];
   discount: number;
   charges: number;
   sellerState: string;
@@ -26,12 +27,16 @@ export function gstBreakup(input: {
   rates?: GstRates;
 }): GstBreakup {
   const r = input.rates ?? DEFAULT_GST;
-  const goods = input.items.reduce((a, i) => a + i.unitPrice * i.qty, 0);
+  const lineValue = (i: (typeof input.items)[number]) => i.unitPrice * i.qty - (i.packDiscount ?? 0);
+  // Combos (already at a combo price) take no share of the cart discount; if every line is a combo, all share it.
+  const takes = input.items.some((i) => !i.combo) ? (i: (typeof input.items)[number]) => !i.combo : () => true;
+  const goods = input.items.filter(takes).reduce((a, i) => a + lineValue(i), 0);
+  const lastTaker = input.items.map((i) => takes(i)).lastIndexOf(true);
   let left = input.discount;
   const lines: GstLine[] = input.items.map((i, n) => {
-    const value = i.unitPrice * i.qty;
-    // The last line takes the rounding remainder so the discount shares add up exactly.
-    const share = n === input.items.length - 1 ? left : goods ? Math.round((input.discount * value) / goods) : 0;
+    const value = lineValue(i);
+    // The last sharing line takes the rounding remainder so the discount shares add up exactly.
+    const share = !takes(i) ? 0 : n === lastTaker ? left : goods ? Math.round((input.discount * value) / goods) : 0;
     left -= share;
     const gross = value - share;
     const perPiece = i.qty ? gross / i.qty : 0;

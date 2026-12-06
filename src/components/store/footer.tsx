@@ -1,3 +1,4 @@
+import { rangesFor, WHO_LABEL } from "@/lib/ranges";
 import Link from "next/link";
 import { BadgeCheck, Clock, CreditCard, Mail, MapPin, MessageCircle, Phone, RotateCcw, Truck, Users } from "lucide-react";
 import { business } from "@/lib/business";
@@ -48,7 +49,9 @@ export function TrustStrip({ settings }: { settings: StoreSettings }) {
   );
 }
 
-export function Footer({ categories, settings }: { categories: { name: string; slug: string; comingSoon?: boolean }[]; settings: StoreSettings }) {
+export function Footer({ categories, settings }: { categories: { id: string; name: string; slug: string; comingSoon?: boolean; parentId?: string | null; audience?: string | null }[]; settings: StoreSettings }) {
+  // Men / Women / Kids, the way the menu and home page organise the store.
+  const groups = (["men", "women", "kids"] as const).map((w) => ({ w, ranges: rangesFor(categories, w) })).filter((g) => g.ranges.length > 0);
   const h = "mb-4 text-xs font-bold tracking-[0.14em] text-white uppercase";
   const a = "inline-flex min-h-11 items-center text-white/70 transition-colors hover:text-white md:min-h-0";
   const b = business(settings);
@@ -73,8 +76,9 @@ export function Footer({ categories, settings }: { categories: { name: string; s
         <div>
           <h2 className={h} style={{ fontStretch: "100%" }}>Shop</h2>
           <ul className="space-y-0 text-sm md:space-y-2.5">
+            {groups.map((g) => <li key={g.w}><Link className={a} href={`/${g.w}`}>{WHO_LABEL[g.w]}</Link>{g.ranges.every((r) => r.comingSoon) && <span className="ml-1.5 text-[11px] text-white/45">· soon</span>}</li>)}
+            <li><Link className={a} href="/shop">Shop all</Link></li>
             <li><Link className={a} href="/brands">All brands</Link></li>
-            {categories.slice(0, 8).map((c) => <li key={c.slug}><Link className={a} href={`/c/${c.slug}`}>{c.name}</Link>{c.comingSoon && <span className="ml-1.5 text-[11px] text-white/45">· soon</span>}</li>)}
             <li><Link className={a} href="/sale">Sale & offers</Link></li>
           </ul>
         </div>
@@ -87,6 +91,7 @@ export function Footer({ categories, settings }: { categories: { name: string; s
             <li><Link className={a} href="/info/shipping-policy">Shipping</Link></li>
             <li><Link className={a} href="/info/returns-policy">Returns & refunds</Link></li>
             <li><Link className={a} href="/info/contact">Contact us</Link></li>
+            <li><Link className={a} href="/feedback">Share your feedback</Link></li>
           </ul>
         </div>
         <div>

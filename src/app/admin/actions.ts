@@ -71,21 +71,39 @@ export async function adminLogout() {
 const CategoryInput = z.object({
   id: z.string().optional(), name: z.string().trim().min(2).max(60), tagline: z.string().trim().max(120).optional().nullable(),
   image: z.string().max(500).optional().nullable(), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/), sortOrder: z.number().int(), active: z.boolean(), comingSoon: z.boolean().default(false),
+  parentId: z.string().max(40).optional().nullable(),
+  audience: z.string().regex(/^(all|(men|women|kids)(,(men|women|kids)){0,2})$/, "Pick who the category is for").optional().nullable(),
+  sizes: z.array(z.string().trim().min(1).max(30)).max(40).optional().default([]),
 });
 export async function saveCategory(input: unknown): Promise<Result> {
   const a = await requireAdmin();
   try {
     const d = CategoryInput.parse(input);
+    d.sizes = [...new Map(d.sizes.map((x) => [x.toLowerCase().replace(/\s+/g, " "), x.replace(/\s+/g, " ")])).values()];
+    // Sub-ranges are one level deep: the parent must be a main range, not this one, and a range with
+    // sub-ranges of its own can't move under another.
+    const parentId = d.parentId || null;
+    if (parentId) {
+      if (parentId === d.id) return { error: "A category can't sit under itself. Choose another main category, or none." };
+      const [parent] = await db.select().from(schema.categories).where(eq(schema.categories.id, parentId));
+      if (!parent) return { error: "That main category was deleted. Choose another, or none." };
+      if (parent.parentId) return { error: `"${parent.name}" is already inside another category. Choose a main category.` };
+      if (d.id) {
+        const [kid] = await db.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.parentId, d.id)).limit(1);
+        if (kid) return { error: `This category has its own sub-categories (like "${kid.name}"), so it must stay a main category.` };
+      }
+    }
+    const extra = { parentId, audience: d.audience || null, sizes: d.sizes };
     if (d.id) {
       const [before] = await db.select().from(schema.categories).where(eq(schema.categories.id, d.id));
-      await db.update(schema.categories).set({ name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active, comingSoon: d.comingSoon, updatedAt: Date.now() }).where(eq(schema.categories.id, d.id));
+      await db.update(schema.categories).set({ name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active, comingSoon: d.comingSoon, ...extra, updatedAt: Date.now() }).where(eq(schema.categories.id, d.id));
       await audit(a, "update", "category", d.id, `Updated category ${d.name}`, before, d);
     } else {
       const id = newId();
       let slug = slugify(d.name);
       const [dupe] = await db.select().from(schema.categories).where(eq(schema.categories.slug, slug));
       if (dupe) slug = `${slug}-${id.slice(0, 4).toLowerCase()}`;
-      await db.insert(schema.categories).values({ id, slug, name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active, comingSoon: d.comingSoon });
+      await db.insert(schema.categories).values({ id, slug, name: d.name, tagline: d.tagline, image: d.image, accent: d.accent, sortOrder: d.sortOrder, active: d.active, comingSoon: d.comingSoon, ...extra });
       await audit(a, "create", "category", id, `Created category ${d.name}`, null, d);
     }
     revalidatePath("/admin/categories");
@@ -97,6 +115,8 @@ export async function deleteCategory(id: string): Promise<Result> {
   const [{ n, archived }] = await db.select({ n: sql<number>`sum(case when ${schema.products.status} != 'archived' then 1 else 0 end)`, archived: sql<number>`sum(case when ${schema.products.status} = 'archived' then 1 else 0 end)` })
     .from(schema.products).where(eq(schema.products.categoryId, id));
   if (Number(n) > 0) return { error: `Move its ${n} listing(s) to another category first, or hide the category instead.` };
+  const [kid] = await db.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.parentId, id)).limit(1);
+  if (kid) return { error: `It has sub-categories (like "${kid.name}"). Delete or move those first.` };
   if (Number(archived) > 0) return { error: `${archived} archived listing(s) still belong to this category. Hide the category instead, so they keep working if you bring them back.` };
   const [before] = await db.select().from(schema.categories).where(eq(schema.categories.id, id));
   await db.delete(schema.categories).where(eq(schema.categories.id, id));
@@ -167,6 +187,8 @@ const ProductInput = z.object({
   hsnCode: z.string().max(12).nullable().optional(), seoTitle: z.string().max(70).nullable().optional(), seoDescription: z.string().max(170).nullable().optional(),
   images: z.array(z.object({ url: z.string().max(500), alt: z.string().max(200).nullable().optional(), forOption: z.string().max(120).nullable().optional() })),
   variants: z.array(VariantInput).min(1, "Add at least one variant"),
+  /** Make-your-own packs ("Pack of 3 for ₹499"): the buyer picks a colour for each piece. Empty otherwise. */
+  packs: z.array(z.object({ pieces: z.number().int().min(2, "A pack needs at least 2 pieces").max(24, "A pack can have at most 24 pieces"), price: z.number().int().positive("Enter the pack price") })).max(6).default([]),
 });
 
 export async function saveProduct(input: unknown): Promise<Result> {
@@ -181,6 +203,22 @@ export async function saveProduct(input: unknown): Promise<Result> {
     if (highMin) return { error: `The minimum price for ${[highMin.option1, highMin.option2].filter((x) => x !== "Free size" && x !== "Default").join(" · ") || "this item"} should be lower than its normal price.` };
     const lowMrp = d.variants.find((v) => v.active && v.mrp && v.mrp < (v.price ?? d.price));
     if (lowMrp) return { error: `The MRP for ${[lowMrp.option1, lowMrp.option2].filter((x) => x !== "Free size" && x !== "Default").join(" · ") || "this item"} can't be lower than its selling price.` };
+
+    if (d.packs.length) {
+      d.packs.sort((x, y) => x.pieces - y.pieces);
+      const sizes = d.packs.map((k) => k.pieces);
+      if (new Set(sizes).size !== sizes.length) return { error: `There are two packs of ${sizes.find((n, i) => sizes.indexOf(n) !== i)} pieces. Keep one.` };
+      // A pack has to save something on single pieces, or the customer is better off without it.
+      const priced = d.variants.filter((v) => v.active).map((v) => v.price ?? d.price);
+      const dearest = Math.max(...priced);
+      const bad = d.packs.find((k) => k.price >= k.pieces * dearest);
+      if (bad) return { error: `The pack of ${bad.pieces} (₹${bad.price / 100}) costs as much as ${bad.pieces} single pieces (₹${(bad.pieces * dearest) / 100}). Make the pack cheaper.` };
+      // Packs set the fewest pieces: single pieces (1) when allowed, otherwise the smallest pack, so every pack can be bought.
+      if (d.minPieces > 1) d.minPieces = Math.min(d.minPieces, d.packs[0].pieces);
+      // Bigger packs shouldn't cost more per piece than smaller ones.
+      const worse = d.packs.find((k, i) => i > 0 && k.price / k.pieces > d.packs[i - 1].price / d.packs[i - 1].pieces);
+      if (worse) return { error: `The pack of ${worse.pieces} costs more per piece than the smaller pack. Make the bigger pack the better deal.` };
+    }
 
     const id = d.id ?? newId();
     const before = d.id ? (await db.select().from(schema.products).where(eq(schema.products.id, d.id)))[0] : null;
@@ -198,6 +236,7 @@ export async function saveProduct(input: unknown): Promise<Result> {
       codAllowed: d.codAllowed, returnable: d.returnable, forceOutOfStock: d.forceOutOfStock, showStockCount: d.showStockCount,
       comingSoon: d.comingSoon, launchNote: d.comingSoon ? d.launchNote || null : null,
       maxPerOrder: d.maxPerOrder ?? null, maxPerCustomer: d.maxPerCustomer ?? null, lowStockThreshold: d.lowStockThreshold, minPieces: d.minPieces, comboFrom: null, comboAbove: d.comboAbove ?? null,
+      packs: d.packs,
       hsnCode: d.hsnCode, seoTitle: d.seoTitle, seoDescription: d.seoDescription, updatedAt: Date.now(),
     };
     // Blank SKUs are filled in (brand-name-colour-size), so stock sheets and invoices always have one.
@@ -455,7 +494,8 @@ export async function saveSale(input: unknown): Promise<Result> {
     if (d.scope !== "all" && !d.targetIds.length) return { error: "Choose what this sale applies to." };
     if (d.type === "flat") {
       const p = schema.products;
-      const scope = d.scope === "all" ? undefined : d.scope === "category" ? inArray(p.categoryId, d.targetIds) : d.scope === "brand" ? inArray(p.brandId, d.targetIds) : inArray(p.id, d.targetIds);
+      const subs = d.scope === "category" ? (await db.select({ id: schema.categories.id }).from(schema.categories).where(inArray(schema.categories.parentId, d.targetIds))).map((c) => c.id) : [];
+      const scope = d.scope === "all" ? undefined : d.scope === "category" ? inArray(p.categoryId, [...d.targetIds, ...subs]) : d.scope === "brand" ? inArray(p.brandId, d.targetIds) : inArray(p.id, d.targetIds);
       const [cheap] = await db.select({ name: p.name, price: p.price }).from(p).where(and(eq(p.status, "active"), scope)).orderBy(p.price).limit(1);
       if (cheap && d.value >= cheap.price) return { error: `₹${d.value / 100} off is more than ${cheap.name} costs (₹${cheap.price / 100}). Use a smaller amount or a percent sale.` };
     }
@@ -564,8 +604,10 @@ export async function deleteDiscount(kind: "sale" | "coupon" | "offer", id: stri
 export async function moderateReview(id: string, status: "approved" | "rejected"): Promise<Result> {
   const a = await requireAdmin();
   await db.update(schema.reviews).set({ status }).where(eq(schema.reviews.id, id));
+  // A hidden review mustn't stay on the home page carousel.
+  if (status === "rejected") await db.update(schema.stories).set({ status: "rejected", featured: false }).where(eq(schema.stories.id, `review-${id}`));
   await audit(a, "moderate", "review", id, `Review ${status}`);
-  revalidatePath("/admin/reviews");
+  revalidatePath("/admin/reviews"); revalidatePath("/");
   return { ok: true };
 }
 export async function setCustomerBlocked(id: string, blocked: boolean): Promise<Result> {
@@ -835,4 +877,60 @@ export async function shipNowAction(orderId: string, grams: number): Promise<Res
     revalidatePath(`/admin/orders/${orderId}`);
     return { ok: true, awb: r.awb, pickup };
   } catch (e) { return fail(e); }
+}
+
+/* ---------- customer stories (home page carousel) ---------- */
+/** Add a story yourself (from a WhatsApp message or a chat at the shop), or change one. */
+export async function saveStory(id: string | null, input: Record<string, unknown>): Promise<Result> {
+  const a = await requireAdmin();
+  const { cleanStory } = await import("@/lib/stories");
+  const { f, errors } = cleanStory(input ?? {});
+  if (errors.length) return { error: `Please fill in: ${errors.map((e) => e.replace(/^Your name$/, "Customer's name").replace(/^A few words about your experience$/, "What they said")).join(", ")}.` };
+  if (f.productId) {
+    const [p] = await db.select({ name: schema.products.name }).from(schema.products).where(eq(schema.products.id, f.productId));
+    if (p) f.product = p.name; else f.productId = null;
+  }
+  const featured = input?.featured === true;
+  if (id) {
+    const [old] = await db.select({ photo: schema.stories.photo }).from(schema.stories).where(eq(schema.stories.id, id));
+    if (!old) return { error: "That story was deleted." };
+    await db.update(schema.stories).set({ ...f, photo: f.photo ?? (input?.photo === null ? null : old.photo), featured, ...(featured ? { status: "approved" as const } : {}) }).where(eq(schema.stories.id, id));
+  } else {
+    id = newId();
+    await db.insert(schema.stories).values({ id, ...f, source: "admin", status: "approved", featured, sort: featured ? Date.now() : 0 });
+  }
+  await audit(a, "save", "story", id, `Customer story from ${f.name}`);
+  revalidatePath("/admin/reviews"); revalidatePath("/");
+  return { ok: true };
+}
+/**
+ * One tap on a story: publish or hide it, show it on the home page or take it off, move it to the front
+ * of the carousel, or delete it. Showing it on the home page also publishes it.
+ */
+export async function storyAction(id: string, what: "publish" | "hide" | "home" | "unhome" | "first" | "delete"): Promise<Result> {
+  const a = await requireAdmin();
+  const s = schema.stories;
+  if (what === "delete") await db.delete(s).where(eq(s.id, id));
+  else await db.update(s).set(
+    what === "publish" ? { status: "approved" } : what === "hide" ? { status: "rejected", featured: false }
+      : what === "home" ? { status: "approved", featured: true, sort: Date.now() } : what === "unhome" ? { featured: false } : { sort: Date.now() },
+  ).where(eq(s.id, id));
+  await audit(a, what, "story", id, `Customer story: ${what}`);
+  revalidatePath("/admin/reviews"); revalidatePath("/");
+  return { ok: true };
+}
+/** Puts a published order review on the home page (as a "Verified buyer" story), once. */
+export async function reviewToHome(reviewId: string): Promise<Result> {
+  const a = await requireAdmin();
+  const [r] = await db.select().from(schema.reviews).where(eq(schema.reviews.id, reviewId));
+  if (!r) return { error: "That review was deleted." };
+  if (!r.body || r.body.trim().length < 10) return { error: "This review has no words, only stars. Pick one where the buyer wrote something." };
+  const [p] = await db.select({ name: schema.products.name }).from(schema.products).where(eq(schema.products.id, r.productId));
+  const id = `review-${r.id}`;
+  await db.insert(schema.stories).values({ id, name: r.name, rating: r.rating, body: r.body.trim(), product: p?.name ?? null, productId: r.productId, boughtAt: "order", source: "review", status: "approved", featured: true, sort: Date.now(), createdAt: r.createdAt })
+    .onConflictDoUpdate({ target: schema.stories.id, set: { status: "approved", featured: true, sort: Date.now() } });
+  if (r.status !== "approved") await db.update(schema.reviews).set({ status: "approved" }).where(eq(schema.reviews.id, r.id));
+  await audit(a, "home", "review", r.id, "Order review shown on the home page");
+  revalidatePath("/admin/reviews"); revalidatePath("/");
+  return { ok: true };
 }

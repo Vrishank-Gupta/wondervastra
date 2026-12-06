@@ -22,7 +22,7 @@ export function ReorderBox({ data }: { data: Reorder }) {
     <section className="rounded-sm border border-line bg-white p-4" aria-label="Order again" data-testid="reorder">
       <p className="font-display text-xl">Need these again?</p>
       <p className="mt-1 text-sm text-ink-soft">
-        {data.kids ? "Kids grow fast. Reorder the same thermals, or the same ones one size up." : "Reorder the same thermals in one tap."}
+        {data.kids ? "Kids grow fast. Reorder the same things, or the same ones one size up." : "Reorder the same things in one tap."}
         {data.missing > 0 && ` ${data.missing === 1 ? "1 item is" : `${data.missing} items are`} sold out and left out.`}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">

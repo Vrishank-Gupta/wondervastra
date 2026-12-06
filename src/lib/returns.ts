@@ -1,3 +1,4 @@
+import { isComboItem } from "./combos";
 /** Return requests: approve (book a Delhivery pickup), reject, mark received and restock, finish after refund. */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -18,11 +19,27 @@ async function load(returnId: string) {
   return { r, o, items };
 }
 
-/** What the returned pieces are worth after the order's discounts: the suggested refund. */
-export function returnValue(r: Pick<Ret, "items">, o: Pick<typeof schema.orders.$inferSelect, "subtotal" | "total" | "refundedTotal">, items: { id: string; unitPrice: number }[]) {
-  const value = r.items.reduce((a, x) => a + (items.find((i) => i.id === x.itemId)?.unitPrice ?? 0) * x.qty, 0);
-  const share = o.subtotal > 0 ? Math.min(1, o.total / o.subtotal) : 1;
-  return Math.min(o.total - o.refundedTotal, Math.round((value * share) / 100) * 100);
+/**
+ * What the returned pieces are worth after the order's discounts: the suggested refund. A make-your-own pack
+ * saving belongs to that pack's pieces (each returned piece gives back its share of it); the cart-wide offer
+ * and coupon are shared by everything.
+ */
+export function returnValue(r: Pick<Ret, "items">, o: Pick<typeof schema.orders.$inferSelect, "subtotal" | "total" | "refundedTotal">, items: { id: string; unitPrice: number; qty?: number; packDiscount?: number; variantLabel?: string | null }[]) {
+  // Combos come back at what they cost (no cart discount was shared onto them); other pieces at their share
+  // of what the rest of the order was paid after the offer and coupon.
+  const own = (it: (typeof items)[number], qty: number) => it.unitPrice * qty - (it.packDiscount && it.qty ? Math.round((it.packDiscount * qty) / it.qty) : 0);
+  let combo = 0, other = 0;
+  for (const x of r.items) {
+    const it = items.find((i) => i.id === x.itemId);
+    if (!it) continue;
+    if (isComboItem(it)) combo += own(it, x.qty); else other += own(it, x.qty);
+  }
+  const packs = items.reduce((a, i) => a + (i.packDiscount ?? 0), 0);
+  const comboAll = items.filter((i) => isComboItem(i)).reduce((a, i) => a + own(i, i.qty ?? 0), 0);
+  const restBase = o.subtotal - packs - comboAll;
+  const restPaid = o.total - comboAll;
+  const share = restBase > 0 ? Math.min(1, Math.max(0, restPaid / restBase)) : 1;
+  return Math.min(o.total - o.refundedTotal, Math.round((combo + other * share) / 100) * 100);
 }
 
 /** Approve: books the Delhivery pickup when Delhivery is set up, otherwise the seller arranges it. */

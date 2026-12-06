@@ -18,7 +18,7 @@ export function storeFooter(s: StoreSettings) {
   return [
     "---",
     "",
-    `Sold by ${s.storeName}${b.tradingAs || b.name !== s.storeName ? ` (${b.name})` : ""}${b.address ? `, ${b.address}` : ""}: an independent online retailer of original branded thermal wear, bought directly from the brands and priced below MRP. Free delivery across ${areaPhrase(s)} in ${s.deliveryDaysMin}–${s.deliveryDaysMax} days; returns within ${s.returnWindowDays} days of delivery.`,
+    `Sold by ${s.storeName}${b.tradingAs || b.name !== s.storeName ? ` (${b.name})` : ""}${b.address ? `, ${b.address}` : ""}: an independent online retailer of original branded clothing, bought directly from the brands and priced below MRP. Free delivery across ${areaPhrase(s)} in ${s.deliveryDaysMin}–${s.deliveryDaysMax} days; returns within ${s.returnWindowDays} days of delivery.`,
     `Contact: ${[b.phone, b.email].filter(Boolean).join(", ") || `${siteUrl()}/info/contact`}. Prices and stock are live; generated ${new Date().toISOString().slice(0, 10)}.`,
     "",
   ];

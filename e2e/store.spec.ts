@@ -36,8 +36,10 @@ async function adminLogin(page: Page) {
 test("browse, search, cart nudges, coupon, simulated payment, confirmation", async ({ page }) => {
   await page.goto("/?utm_source=instagram&utm_campaign=reel1");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("WonderVastra");
-  await expect(page.getByRole("region", { name: "Shop by range" }).getByRole("link", { name: /Kids' thermals/i })).toBeVisible();
-  await expect(page.getByTestId("range-grid").getByRole("button", { name: /^Kids'/ })).toBeVisible();
+  // The home page is organised Men / Women / Kids, each listing its categories.
+  await expect(page.getByTestId("group-kids").locator('a[href="/c/kids-thermals"]')).toBeVisible();
+  await expect(page.getByTestId("group-men").getByRole("link", { name: "Shop men" })).toHaveAttribute("href", "/men");
+  await expect(page.getByTestId("range-grid").getByRole("button", { name: /^Kids \d/ })).toBeVisible();
 
   await page.getByRole("searchbox", { name: /search/i }).or(page.getByLabel("Search products").first()).first().fill("boys thermal top");
   await expect(page.getByRole("link", { name: /Boys' Thermal Top/ }).first()).toBeVisible();
@@ -349,10 +351,10 @@ test("security: admin is locked, forged payments and webhooks are refused, signe
 test("seller adds a category and listing with a real photo upload; jewellery works with the same model", async ({ page }) => {
   await adminLogin(page);
   await page.goto("/admin/categories");
-  await page.getByRole("button", { name: "Add category" }).click();
+  await page.getByRole("button", { name: "Add a category for Women" }).click();
   await page.getByLabel("Name").fill("Artificial Jewellery");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Artificial Jewellery")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Artificial Jewellery" })).toBeVisible();
   // An empty category stays hidden from buyers.
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Artificial Jewellery" })).toHaveCount(0);
@@ -540,11 +542,16 @@ test("brands: brand pages, brand filter, own label hidden until it has stock, an
 
 test("only thermals are on the site: kids' lead, other ranges are hidden and can't be bought", async ({ page, request }) => {
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Shop by range" }).getByRole("link").first()).toContainText("Kids' thermals");
+  await expect(page.getByTestId("group-kids").locator('a[href="/c/kids-thermals"]')).toContainText("Thermals");
   // The only "Coming soon" is the Women's Thermals range (24 Nov): no coming-soon products, no other ranges.
-  await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(1);
+  // (The Women tile carries a badge too while nothing for women is on sale; an earlier test may have listed one.)
+  await expect(page.getByTestId("group-men").getByText("Coming soon", { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("group-kids").getByText("Coming soon", { exact: true })).toHaveCount(0);
+  const womenBadge = await page.getByTestId("group-women").getByText("Coming soon", { exact: true }).count();
+  await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(1 + womenBadge);
   await expect(page.getByRole("region", { name: "Coming soon" })).toContainText("Women's Thermals");
-  await expect(page.getByRole("navigation", { name: "Categories" }).getByRole("link").nth(2)).toHaveText("Kids'");
+  // The menu goes by who it's for: Men / Women / Kids, each opening its ranges.
+  await expect(page.getByRole("navigation", { name: "Categories" }).getByRole("link", { name: "Kids", exact: true })).toBeVisible();
   await expect(page.locator('a[href="/c/kids-thermals?collection=baby"]')).toHaveCount(0); // We sell ages 2+.
   await expect(page.locator('a[href="/c/kids-thermals?collection=boys"]')).toHaveCount(0); // Home shows Kids' as one range, not Boys / Girls.
   await page.goto("/c/kids-thermals?collection=boys");
@@ -692,7 +699,8 @@ test("search engines and AI assistants: structured data, sitemap, robots, llms.t
   const dest = p.offers.shippingDetails.shippingDestination;
   expect(dest[0].addressCountry).toBe("IN");
   expect(dest.some((d: { postalCodeRange: { postalCodeBegin: string; postalCodeEnd: string } }) => d.postalCodeRange.postalCodeBegin === "110001" && d.postalCodeRange.postalCodeEnd === "110099")).toBe(true);
-  expect(product.find((x) => x["@type"] === "BreadcrumbList").itemListElement.length).toBe(3);
+  // Home / Kids / Kids' Thermals / product
+  expect(product.find((x) => x["@type"] === "BreadcrumbList").itemListElement.map((i: { name: string }) => i.name).slice(0, 3)).toEqual(["Home", "Kids", "Kids' Thermals"]);
   expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toBe("http://localhost:3100/p/rupa-boys-thermal-top");
 
   const cat = await ld("/c/kids-thermals");
@@ -1579,8 +1587,8 @@ test("Google feed, family pack, share cart, reorder one size up, morning summary
     await expect(page.getByTestId("reorder")).toContainText("Kids grow fast");
     await page.getByTestId("reorder-up").click();
     await page.waitForURL("**/cart");
-    const up = await page.evaluate(() => JSON.parse(localStorage.getItem("vv_cart") ?? "[]") as { variantId: string; qty: number }[]);
-    expect(up.map((i) => i.variantId).sort()).toEqual(["e2e-f-b60", "e2e-f-t60"]);
+    // The cart is saved to the browser just after the page changes: wait for it rather than read it at once.
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("vv_cart") ?? "[]") as { variantId: string }[]).map((i) => i.variantId).sort())).toEqual(["e2e-f-b60", "e2e-f-t60"]);
 
     // 5. Morning summary: on by default; "Send now" emails the owner with what to pack.
     await db.execute(`insert into settings (key, value, updated_at) values ('adminAlertEmail', '"owner@example.com"', 0) on conflict(key) do update set value=excluded.value`);
@@ -1919,7 +1927,7 @@ test("women's thermals coming soon, cash on delivery and ships-in-24-hours promi
   // A listing in colour mode can switch: its colour carries over to the pieces.
   await page.goto("/admin/products/new");
   await page.getByRole("button", { name: "Pink" }).first().click();
-  await page.getByRole("button", { name: "Sell as pieces: Top, Bottom & Set" }).click();
+  await page.getByTestId("sell-mode").getByRole("button", { name: /Thermal pieces/ }).click();
   await expect(page.getByTestId("customer-sees")).toContainText("Set (Top + Bottom) in Pink");
 });
 
@@ -1980,9 +1988,11 @@ test("a women's range with a live listing shows everywhere kids' and men's do: m
   try {
     await page.setViewportSize({ width: 1366, height: 900 });
     await page.goto("/");
-    await expect(page.getByRole("navigation", { name: "Categories" }).first().getByRole("link", { name: "Women's Thermals" })).toBeVisible();
-    await expect(page.locator('a[href="/c/womens-thermals"]').filter({ hasText: "Soft, warm layers for her" })).toBeVisible();
-    await page.getByTestId("range-grid").getByRole("button", { name: /^Women's \d/ }).click();
+    const nav = page.getByRole("navigation", { name: "Categories" }).first();
+    await nav.getByRole("link", { name: "Women", exact: true }).hover();
+    await expect(page.getByTestId("menu-women").getByRole("link", { name: "Thermals" })).toBeVisible();
+    await expect(page.getByTestId("category-tiles").locator('a[href="/c/womens-thermals"]')).toBeVisible();
+    await page.getByTestId("range-grid").getByRole("button", { name: /^Women \d/ }).click();
     await expect(page.getByTestId("range-grid").getByRole("link", { name: /Wom Women Thermal/ }).first()).toBeVisible();
     await expect(page.getByRole("region", { name: "Coming soon" })).toHaveCount(0);
     await expect(page).toHaveTitle(/women's thermals/);
@@ -1992,6 +2002,332 @@ test("a women's range with a live listing shows everywhere kids' and men's do: m
     await db.execute("delete from variants where product_id='e2e-wom'");
     await db.execute("delete from product_images where product_id='e2e-wom'");
     await db.execute("delete from products where id='e2e-wom'");
+  }
+});
+
+test("family pack: an owner-listed set shows once, and you pick the piece, then its colour", async ({ page }) => {
+  // Like the live women's listing: the owner lists "Set (Grey Melange)" as its own piece, next to a top and a bottom.
+  const pid = "e2e-fpw";
+  const cat = await one("select id from categories where slug='womens-thermals'");
+  const photo = await one("select url from product_images limit 1");
+  await db.execute({ sql: "insert into products (id, name, slug, category_id, status, price, compare_at_price, option1_label, option2_label, created_at, updated_at) values (?,?,?,?,'active',35500,50500,'Size','Piece',0,0)", args: [pid, "Fpw Women Thermal", "e2e-fpw", cat.id as string] });
+  await db.execute({ sql: "insert into product_images (id, product_id, url, alt, sort_order) values ('e2e-fpw-img', ?, ?, 'Fpw', 0)", args: [pid, photo.url as string] });
+  const pieces = [["e2e-fpw-s", "Set (Grey Melange)", 71000], ["e2e-fpw-t", "Round Neck Top (Grey Melange)", 35500], ["e2e-fpw-b", "Bottom (Grey Melange)", 35500], ["e2e-fpw-tk", "Round Neck Top (Black)", 35500], ["e2e-fpw-bk", "Bottom (Black)", 35500]] as const;
+  for (const [i, [id, piece, price]] of pieces.entries()) {
+    await db.execute({ sql: "insert into variants (id, product_id, option1, option2, color_hex, price, mrp, stock, active, sort_order) values (?,?,'M',?,'#999999',?,?,5,1,?)", args: [id, pid, piece, price, price + 20000, i] });
+  }
+  try {
+    await page.goto("/family-pack");
+    const row = page.getByTestId("pack-row").first();
+    await row.getByLabel("Thermal").selectOption({ label: "Fpw Women Thermal" });
+    const piece = row.getByTestId("pack-piece");
+    await expect(piece.getByRole("button")).toHaveText(["Set (top + bottom)", "Round Neck Top", "Bottom"]);
+    await expect(piece.getByRole("button", { name: "Set (top + bottom)" })).toHaveAttribute("aria-pressed", "true");
+    const colour = row.getByTestId("pack-colour");
+    await expect(colour.getByRole("button")).toHaveText(["Black", "Grey Melange"]);
+    // Choosing a top keeps it a top: only one button is pressed, and the colours are the top's.
+    await colour.getByRole("button", { name: "Grey Melange" }).click();
+    await piece.getByRole("button", { name: "Round Neck Top" }).click();
+    await expect(piece.getByRole("button", { pressed: true })).toHaveText(["Round Neck Top"]);
+    await expect(colour.getByRole("button", { name: "Grey Melange" })).toHaveAttribute("aria-pressed", "true");
+    await row.getByLabel("Size").selectOption("M");
+    await expect(row.getByText("1 piece")).toBeVisible();
+    await piece.getByRole("button", { name: "Set (top + bottom)" }).click();
+    await expect(row.getByText("₹710")).toBeVisible(); // the owner's own Grey Melange set, kept in size M
+  } finally {
+    await db.execute("delete from variants where product_id='e2e-fpw'");
+    await db.execute("delete from product_images where product_id='e2e-fpw'");
+    await db.execute("delete from products where id='e2e-fpw'");
+  }
+});
+
+test("customer stories: anyone posts feedback, the owner puts it on the home page carousel", async ({ page }) => {
+  const png = await sharp({ create: { width: 600, height: 450, channels: 3, background: "#c98" } }).png().toBuffer();
+  await db.execute("delete from stories");
+  try {
+    // A shop customer, no order: the public form.
+    await page.goto("/feedback");
+    const form = page.getByTestId("story-form");
+    await form.getByRole("button", { name: "Share my experience" }).click();
+    await expect(form.getByRole("alert")).toContainText("Please fill in: Your name, Stars (tap 1 to 5), A few words about your experience");
+    await form.getByRole("radio", { name: "5 stars" }).click();
+    await form.getByLabel("Your name").fill("Sunita Sharma");
+    await form.getByLabel("City or area").fill("Rohini");
+    await form.getByLabel("What did you buy?").selectOption({ index: 1 });
+    await form.getByLabel("In a few words").fill("Kept my son warm all winter");
+    await form.getByLabel("Tell us about it").fill("Bought two sets at the shop. Soft, warm and the size was perfect for my son.");
+    await form.locator('input[type="file"]').setInputFiles({ name: "us.png", mimeType: "image/png", buffer: png });
+    await expect(form.getByRole("img", { name: "Your photo" })).toBeVisible();
+    await form.getByRole("button", { name: "Share my experience" }).click();
+    await expect(page.getByTestId("story-thanks")).toContainText("Thank you, Sunita!");
+    // Not on the store until the owner says so.
+    await page.goto("/");
+    await expect(page.getByTestId("story").filter({ hasText: "Sunita Sharma" })).toHaveCount(0);
+
+    // The owner: link and QR for the shop, the new story waiting, one tap to the home page.
+    await adminLogin(page);
+    await page.goto("/admin/reviews");
+    await expect(page.getByRole("img", { name: "QR code for the feedback page" }).locator("svg")).toBeVisible();
+    await expect(page.getByTestId("feedback-link").getByRole("button", { name: "Copy the feedback link" })).toContainText("/feedback");
+    const story = page.getByTestId("admin-story").filter({ hasText: "Sunita Sharma" });
+    await expect(story).toContainText("Waiting for you");
+    await expect(story).toContainText("Bought at the shop");
+    await story.getByRole("button", { name: "Show on home page" }).click();
+    await expect(story).toContainText("On home page");
+    // Feedback that came on WhatsApp, typed in by the owner, straight onto the home page.
+    await page.getByRole("button", { name: "+ Add a story" }).click();
+    await page.getByRole("radio", { name: "4 stars" }).click();
+    await page.getByLabel("Customer's name").fill("Rakesh");
+    await page.getByLabel("What they said").fill("Good quality, original Dollar thermal at a better price than the market.");
+    await page.getByRole("button", { name: "Online" }).click();
+    await page.getByRole("button", { name: "Add story" }).click();
+    await expect(page.getByTestId("admin-story").filter({ hasText: "Rakesh" })).toContainText("On home page");
+    const poster = await page.context().newPage();
+    await poster.goto("/admin/feedback-poster");
+    await expect(poster.getByRole("heading", { name: "Loved what you bought?" })).toBeVisible();
+    await expect(poster.getByRole("img", { name: "QR code for the feedback page" }).locator("svg")).toBeVisible();
+    await poster.close();
+
+    // The home page carousel: newest pick first, with badges, photo and the way to share your own.
+    await page.goto("/");
+    const section = page.getByTestId("stories");
+    await expect(section.getByRole("heading", { name: "Loved by families" })).toBeVisible();
+    const cards = section.getByTestId("story");
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText("Rakesh");
+    await expect(cards.first()).toContainText("Customer");
+    const sunita = cards.filter({ hasText: "Sunita Sharma" });
+    await expect(sunita).toContainText("Bought at our shop");
+    await expect(sunita).toContainText("Kept my son warm all winter");
+    await expect(sunita.locator("img")).toBeVisible();
+    await expect(section).not.toContainText("Mobile");
+    // On a phone, one card at a time: the arrows move along and the counter follows.
+    await page.setViewportSize({ width: 400, height: 860 });
+    await expect(section.getByText("1 / 2")).toBeVisible();
+    await section.getByRole("button", { name: "Next stories" }).click();
+    await expect(section.getByText("2 / 2")).toBeVisible();
+    await expect(section.getByRole("button", { name: "Next stories" })).toBeDisabled();
+    await section.getByTestId("share-story").click();
+    await expect(page).toHaveURL(/\/feedback$/);
+  } finally {
+    await db.execute("delete from stories");
+  }
+});
+
+test("customer stories: spam, tricky text, read more, edit, delete, and an order review hidden later", async ({ page }) => {
+  await db.execute("delete from stories");
+  const prod = await one("select id from products where status='active' limit 1");
+  await db.execute({ sql: "insert into reviews (id, product_id, order_id, name, rating, body, status, created_at) values ('e2e-rv-home', ?, 'e2e-rv-order', 'Verified Vikas', 5, 'Fits well and very warm, bought for the whole family.', 'approved', ?)", args: [prod.id as string, Date.now()] });
+  const dialogs: string[] = [];
+  page.on("dialog", (d) => { dialogs.push(d.message()); d.dismiss(); });
+  try {
+    // A bot fills the hidden field: it's told "thanks" but nothing is saved.
+    await page.goto("/feedback");
+    let form = page.getByTestId("story-form");
+    await form.getByRole("radio", { name: "5 stars" }).click();
+    await form.getByLabel("Your name").fill("Spam Bot");
+    await form.getByLabel("Tell us about it").fill("Buy cheap followers at example dot com now");
+    await form.locator('input[name="website"]').evaluate((el) => { (el as HTMLInputElement).value = "http://spam.example"; });
+    await form.getByRole("button", { name: "Share my experience" }).click();
+    await expect(page.getByTestId("story-thanks")).toBeVisible();
+    expect(Number((await one("select count(*) n from stories")).n)).toBe(0);
+
+    // Code typed into a story is shown as plain words, never run.
+    await page.goto("/feedback");
+    form = page.getByTestId("story-form");
+    await form.getByRole("radio", { name: "4 stars" }).click();
+    await form.getByLabel("Your name").fill("<b>Tricky</b>");
+    await form.getByLabel("Tell us about it").fill('<img src=x onerror="alert(1)"> warm and soft, my daughter wears it every day to school and never feels cold, even in January fog. Washes well too, and it has kept its shape after many washes.');
+    await form.getByRole("button", { name: "Online" }).click();
+    await form.getByRole("button", { name: "Share my experience" }).click();
+    await expect(page.getByTestId("story-thanks")).toBeVisible();
+
+    await adminLogin(page);
+    await page.goto("/admin/reviews");
+    const tricky = page.getByTestId("admin-story").filter({ hasText: "<b>Tricky</b>" });
+    await expect(tricky).toContainText("Bought online");
+    // Edit: fix the name, keep the rest.
+    await tricky.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Customer's name").fill("Tricky Tina");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    const tina = page.getByTestId("admin-story").filter({ hasText: "Tricky Tina" });
+    await expect(tina).toContainText("Waiting for you"); // fixing a name doesn't publish it by itself
+    await tina.getByRole("button", { name: "Show on home page" }).click();
+    await expect(tina).toContainText("On home page");
+    // The order review, onto the home page from its own panel.
+    const rv = page.locator("li").filter({ hasText: "Verified Vikas" }).filter({ has: page.getByRole("button", { name: "Hide" }) }).last();
+    await rv.getByRole("button", { name: "Show on home page" }).click();
+    await expect(rv.getByText("On home page")).toBeVisible();
+
+    await page.goto("/");
+    const section = page.getByTestId("stories");
+    await expect(section.getByTestId("story")).toHaveCount(2);
+    const tinaCard = section.getByTestId("story").filter({ hasText: "Tricky Tina" });
+    await expect(tinaCard).toContainText('<img src=x onerror="alert(1)">');
+    await expect(tinaCard.locator("img")).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+    // Long words in a card without a photo: Read more opens the rest.
+    const more = tinaCard.getByRole("button", { name: "Read more" });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
+    await expect(tinaCard.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+    const vikas = section.getByTestId("story").filter({ hasText: "Verified Vikas" });
+    await expect(vikas).toContainText("Verified buyer");
+    await expect(vikas.getByRole("button", { name: "Read more" })).toHaveCount(0); // short: nothing to open
+
+    // Hiding the order review later takes it off the home page too.
+    await page.goto("/admin/reviews");
+    await page.locator("li").filter({ hasText: "Verified Vikas" }).filter({ has: page.getByRole("button", { name: "Publish" }).or(page.getByRole("button", { name: "Hide" })) }).last().getByRole("button", { name: "Hide" }).last().click();
+    await expect.poll(async () => (await one("select featured, status from stories where id='review-e2e-rv-home'"))).toMatchObject({ featured: 0, status: "rejected" });
+    // Delete asks first. (Reopen the page so the list isn't refreshed by the hide above mid-way through the question.)
+    await page.goto("/admin/reviews");
+    const tina2 = page.getByTestId("admin-story").filter({ hasText: "Tricky Tina" });
+    await tina2.getByRole("button", { name: "Delete" }).click();
+    await tina2.getByRole("button", { name: "No" }).click();
+    await expect(tina2).toBeVisible();
+    await tina2.getByRole("button", { name: "Delete" }).click();
+    await tina2.getByRole("button", { name: "Yes, delete" }).click();
+    await expect(page.getByTestId("admin-story").filter({ hasText: "Tricky Tina" })).toHaveCount(0);
+    await page.goto("/");
+    await expect(page.getByTestId("story").filter({ hasText: /Verified Vikas|Tricky Tina/ })).toHaveCount(0);
+  } finally {
+    await db.execute("delete from stories");
+    await db.execute("delete from reviews where id='e2e-rv-home'");
+  }
+});
+
+test("new ranges: sub-categories with sizes, a make-your-own pack, Men/Women/Kids menus, pack price to the order", async ({ page, request }) => {
+  const cleanup = async () => {
+    const pids = (await rows("select id from products where slug like 'e2e-sock%' or name like 'Ankle Socks Pack%'")).map((r) => r.id as string);
+    for (const id of pids) { await db.execute({ sql: "delete from variants where product_id=?", args: [id] }); await db.execute({ sql: "delete from product_images where product_id=?", args: [id] }); await db.execute({ sql: "delete from products where id=?", args: [id] }); }
+    await db.execute("delete from categories where slug in ('ankle-socks', 'mens-socks')");
+  };
+  await cleanup();
+  try {
+    // The owner: a main category for men with shoe sizes, and a sub-category inside it.
+    await adminLogin(page);
+    await page.goto("/admin/categories");
+    await page.getByRole("button", { name: "Add a category for Men" }).click();
+    let form = page.getByTestId("category-form");
+    await form.getByLabel("Name").fill("Men's Socks");
+    // Opened from the Men group, so Men is already ticked (and Women / Kids aren't).
+    await expect(form.getByRole("checkbox", { name: "Men", exact: true })).toHaveAttribute("aria-checked", "true");
+    await expect(form.getByRole("checkbox", { name: "Women", exact: true })).toHaveAttribute("aria-checked", "false");
+    await form.getByRole("button", { name: "+ Socks by shoe size" }).click();
+    await expect(form.getByRole("list", { name: "Sizes in this category" })).toContainText("UK 6–8");
+    await form.getByRole("button", { name: "Remove size UK 3–5" }).click();
+    await form.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Add a type inside Men's Socks" }).click();
+    form = page.getByTestId("category-form");
+    await expect(form).toContainText("New type inside Men's Socks");
+    await expect(form).toContainText("Uses the sizes of the category it sits inside: UK 6–8, UK 9–11.");
+    await form.getByLabel("Name").fill("Ankle socks");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Edit Ankle socks" })).toBeVisible();
+    // A main category with sub-categories can't be moved inside another.
+    await page.getByRole("button", { name: "Edit Men's Socks" }).click();
+    await expect(page.getByTestId("category-form").getByLabel("Inside")).toBeDisabled();
+    await page.getByTestId("category-form").getByRole("button", { name: "Cancel" }).click();
+
+    // A make-your-own pack listing in the sub-category: its sizes come from the category.
+    await page.goto("/admin/products/new");
+    await page.getByTestId("category-chips").getByRole("button", { name: "Men's Socks: Ankle socks" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Ankle Socks Pack");
+    await page.getByLabel(/Selling price/).fill("199");
+    await page.locator("#mrp").fill("250");
+    await page.getByText("Free delivery", { exact: true }).click();
+    await page.getByTestId("sell-mode").getByRole("button", { name: /Customer makes a pack/ }).click();
+    const packs = page.getByTestId("pack-editor");
+    await packs.getByLabel("Price of pack 1").fill("499");
+    await expect(packs).toContainText("saves ₹98 on 3 single pieces");
+    await packs.getByRole("button", { name: "Another pack size" }).click();
+    await packs.getByLabel("Pieces in pack 2").fill("5");
+    await packs.getByLabel("Price of pack 2").fill("1000");
+    await expect(packs).toContainText("not cheaper than single pieces");
+    await packs.getByLabel("Price of pack 2").fill("749");
+    await expect(page.getByRole("button", { name: "UK 6–8" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "UK 3–5" })).toHaveCount(0);
+    for (const c of ["Black", "Navy", "White"]) await page.getByRole("button", { name: c, exact: true }).first().click();
+    await page.getByLabel("Same for all").fill("6");
+    await page.getByRole("button", { name: "Fill all" }).click();
+    const png = await sharp({ create: { width: 800, height: 1000, channels: 3, background: "#334" } }).png().toBuffer();
+    await page.locator('input[type="file"][multiple]').setInputFiles({ name: "socks.png", mimeType: "image/png", buffer: png });
+    await expect(page.getByText("Cover", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText(/^Published\./)).toBeVisible();
+    const prod = await one("select id, slug, min_pieces, packs from products where name='Ankle Socks Pack'");
+    expect(Number(prod.min_pieces)).toBe(3);
+    expect(JSON.parse(String(prod.packs))).toEqual([{ pieces: 3, price: 49900 }, { pieces: 5, price: 74900 }]);
+
+    // Shoppers: Men menu → the range and its sub-category; /men lists it; the card says "Pack of 3".
+    await page.context().clearCookies();
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Categories" }).getByRole("link", { name: "Men", exact: true }).hover();
+    const menu = page.getByTestId("menu-men");
+    await expect(menu.getByRole("link", { name: "Socks", exact: true })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Ankle socks" })).toBeVisible();
+    await expect(page.getByTestId("menu-women")).toHaveCount(0);
+    await page.goto("/men");
+    await expect(page.getByRole("heading", { level: 1, name: "Men" })).toBeVisible();
+    await expect(page.getByTestId("audience-ranges").getByRole("link", { name: /Men's Socks/ })).toContainText("Ankle socks");
+    await expect(page.getByTestId("card-pack").first()).toHaveText("Pack of 3 · pick your colours");
+    await page.goto("/c/mens-socks");
+    await expect(page.getByTestId("sub-ranges").getByRole("link", { name: "Ankle socks" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Ankle Socks Pack/ }).first()).toBeVisible();
+    await page.goto("/c/ankle-socks");
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Men's Socks / Ankle socks");
+
+    // The pack builder: pack, size, a colour for each piece.
+    await page.goto(`/p/${prod.slug}`);
+    // A combo: no "buy more, save more" extras on top of the pack price, and the page says why.
+    await expect(page.getByTestId("combo-note")).toBeVisible();
+    await expect(page.getByTestId("tiers")).toHaveCount(0);
+    const pb = page.getByTestId("pack-builder");
+    await expect(page.getByTestId("price")).toHaveText("₹499");
+    await expect(page.getByTestId("price-for")).toHaveText("for 3 pieces");
+    await expect(pb.getByRole("button", { name: /Pack of 5/ })).toContainText("₹749");
+    await pb.getByTestId("pack-add").click();
+    await expect(pb.getByRole("alert")).toHaveText("Please select a size first.");
+    await pb.getByRole("button", { name: "UK 6–8", exact: true }).click();
+    await pb.getByRole("button", { name: "Add Black" }).click();
+    await pb.getByRole("button", { name: "Add Black" }).click();
+    await pb.getByTestId("pack-add").click();
+    await expect(pb.getByRole("alert")).toHaveText("Pick 1 more colour for your pack of 3.");
+    await pb.getByRole("button", { name: "Add Navy" }).click();
+    await expect(pb.getByRole("list", { name: "Your pack" })).toContainText("Black");
+    await pb.getByRole("button", { name: "Add White" }).click();
+    await expect(pb.getByRole("alert")).toHaveText("Your pack of 3 is full. Tap × on a piece to change it.");
+    await pb.getByTestId("pack-add").click();
+    const drawer = page.getByRole("dialog", { name: "Your cart" });
+    await expect(drawer.getByText("Pack price")).toBeVisible();
+    await page.goto("/cart");
+    await expect(page.getByTestId("pack-saving")).toContainText("−₹98");
+    const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("vv_cart") ?? "[]") as { variantId: string; qty: number }[]);
+    expect(cart.map((i) => i.qty).sort()).toEqual([1, 2]);
+
+    // The order is charged the pack price; the saving is recorded with the offer, so invoices show it.
+    const res = await createOrder(request, { ...buyer(71), items: cart }, "10.0.71.1");
+    expect(res.ok()).toBeTruthy();
+    const { id } = await res.json();
+    const o = await one("select subtotal, offer_name, offer_discount, cod_fee, total from orders where id=?", [id]);
+    expect(o).toMatchObject({ subtotal: 3 * 19900, offer_discount: 9800, offer_name: "Pack price" });
+    expect(Number(o.total)).toBe(49900 + Number(o.cod_fee)); // the pack price, plus the cash-on-delivery fee
+    // Two pieces alone fall short of the smallest pack and can't be ordered.
+    const two = await createOrder(request, { ...buyer(72), items: [{ variantId: cart[0].variantId, qty: 1 }, { variantId: cart[1].variantId, qty: 1 }] }, "10.0.72.1");
+    expect(two.status()).toBe(409);
+
+    // A ready-made combo is one option with its own price, shown with both colours.
+    await db.execute({ sql: "insert into products (id, name, slug, category_id, status, price, compare_at_price, option1_label, option2_label, created_at, updated_at) values ('e2e-sockc','Combo Socks','e2e-sock-combo',(select id from categories where slug='ankle-socks'),'active',29900,39900,'Size','Colour',0,0)", args: [] });
+    await db.execute({ sql: "insert into product_images (id, product_id, url, alt, sort_order) values ('e2e-sockc-img','e2e-sockc',(select url from product_images limit 1),'Combo',0)", args: [] });
+    await db.execute({ sql: "insert into variants (id, product_id, option1, option2, color_hex, price, mrp, stock, active, sort_order) values ('e2e-sockc-1','e2e-sockc','UK 6–8','Pack of 2: White + Black','#F7F7F5',29900,39900,4,1,0)", args: [] });
+    await page.goto("/p/e2e-sock-combo");
+    const sw = page.getByRole("button", { name: "Pack of 2: White + Black" });
+    await expect(sw).toBeVisible();
+    expect(await sw.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("linear-gradient");
+  } finally {
+    await db.execute("delete from order_items where product_id in (select id from products where name='Ankle Socks Pack')");
+    await cleanup();
   }
 });
 

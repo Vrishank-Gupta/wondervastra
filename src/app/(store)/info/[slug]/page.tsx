@@ -2,7 +2,7 @@ import { ContactForm } from "@/components/store/contact-form";
 import { BusinessDetails } from "@/components/store/business-details";
 import { business } from "@/lib/business";
 import { getActiveBrands, getActiveCategories } from "@/lib/catalog";
-import { abs, areaPhrase, brandPhrase, breadcrumbs, faqPage, JsonLd, liveRanges, organization } from "@/lib/seo";
+import { abs, areaPhrase, brandPhrase, breadcrumbs, faqPage, JsonLd, liveRanges, organization, rangeLine } from "@/lib/seo";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSettings, type StoreSettings } from "@/lib/settings";
@@ -12,7 +12,7 @@ import { capabilities } from "@/lib/capabilities";
 const channels = () => (capabilities().whatsapp ? "email and WhatsApp" : "email");
 
 /** Live facts the pages quote, so they never name a brand the store doesn't sell. */
-type Ctx = { brands: string[] };
+type Ctx = { brands: string[]; ranges: string[] };
 type Page = { title: string; body: (s: StoreSettings, c: Ctx) => React.ReactNode };
 
 const DESCRIPTIONS: Record<string, string> = {
@@ -55,7 +55,7 @@ function faqItems(s: StoreSettings, c: Ctx): { q: string; a: string }[] {
 
 const PAGES: Record<string, Page> = {
   about: { title: "About us", body: (s, c) => { const b = business(s); const brands = c.brands.length ? brandPhrase(c.brands) : "trusted brands"; return <>
-    <p>{s.storeName} is an online store for original branded thermal wear, run by {b.name}{b.address ? ` from ${b.address}` : ""}. We sell kids&apos; thermals for ages 2 to 11 and men&apos;s thermals in sizes S to XXL, from {brands}, and deliver them free across {areaPhrase(s)}.</p>
+    <p>{s.storeName} is an online store for original branded clothing, run by {b.name}{b.address ? ` from ${b.address}` : ""}. We sell {rangeLine(c.ranges)}, from {brands}, and deliver them free across {areaPhrase(s)}.</p>
     <h2>Where our stock comes from</h2>
     <p>We buy every product directly from the brands. Each piece reaches you new and unused, in the brand&apos;s own packaging, with the brand&apos;s MRP printed on it. {s.storeName} is an independent retailer: we are not owned by or part of {brands}, and their names and logos belong to them.</p>
     <h2>How we price</h2>
@@ -89,7 +89,7 @@ const PAGES: Record<string, Page> = {
   </> },
   "returns-policy": { title: "Returns & refunds", body: (s) => <>
     <h2>Return window</h2><p>You can ask for a return within <b>{s.returnWindowDays} days of delivery</b>. The window opens when your parcel is delivered and your order page shows exactly when it closes.</p>
-    <h2>What can be returned</h2><p>Only <b>unused, unwashed and undamaged</b> items, with their tags and in the original packaging. For hygiene reasons we can&apos;t accept thermals that have been worn or washed. Items marked non-returnable on the product page can&apos;t be returned.</p>
+    <h2>What can be returned</h2><p>Only <b>unused, unwashed and undamaged</b> items, with their tags and in the original packaging. For hygiene reasons we can&apos;t accept anything that has been worn or washed. Items marked non-returnable on the product page can&apos;t be returned.</p>
     <h2>How to return</h2><ol><li>Open your order page (from your order message or <a href="/track">Track order</a>) and tap <b>Start a return</b>.</li><li>Choose the items, pick a reason, and add 1 to 5 photos of the items, tags and packaging.</li><li>We review it within 1 working day. If it&apos;s approved, we book a free pickup from your address. If not, we tell you why.</li><li>Keep the items packed and ready for the courier.</li></ol>
     <h2>Damaged or wrong item</h2><p>If something arrives damaged or isn&apos;t what you ordered, start a return within {s.returnWindowDays} days with photos, or contact us {contactLine(s)}.</p>
     <h2>Refunds</h2><p>Once the items reach us and pass a quick check, we refund to your original payment method. Banks usually take 5–7 working days to show the amount.{s.codEnabled ? " For cash on delivery orders, we'll ask for your UPI or bank details." : ""}</p>
@@ -127,7 +127,7 @@ export default async function InfoPage({ params }: Props) {
   const p = PAGES[slug];
   if (!p) notFound();
   const [s, brands, cats] = await Promise.all([getSettings(), getActiveBrands(), getActiveCategories()]);
-  const c: Ctx = { brands: brands.filter((b) => !b.isHouse).map((b) => b.name) };
+  const c: Ctx = { brands: brands.filter((b) => !b.isHouse).map((b) => b.name), ranges: liveRanges(cats) };
   const kind = slug === "about" ? "AboutPage" : slug === "contact" ? "ContactPage" : slug === "faq" ? null : "WebPage";
   return (
     <div className="container-x py-8">

@@ -19,9 +19,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(siteUrl()),
     title: { default: `WonderVastra | Original ${rangeShort(ranges)} online, below MRP`, template: "%s | WonderVastra" },
-    description: `Buy 100% original branded thermals online${local ? ` in ${s.deliveryAreaName}` : " in India"}, below MRP: ${rangeLine(ranges)} from ${brandPhrase(names)}. Delivering across ${areaPhrase(s)}.`,
+    description: `Buy 100% original branded clothing online${local ? ` in ${s.deliveryAreaName}` : " in India"}, below MRP: ${rangeLine(ranges)} from ${brandPhrase(names)}. Delivering across ${areaPhrase(s)}.`,
     applicationName: "WonderVastra",
-    keywords: [...(local ? [`thermals online ${s.deliveryAreaName}`, `kids thermals ${s.deliveryAreaName}`] : []), ...(local && /delhi/i.test(s.deliveryAreaName) ? ["thermal wear Delhi", "thermals Gurgaon", "thermals Noida"] : []), "thermals online India", "kids thermal wear", "baby thermals", "boys thermal set", "girls thermal set", "men's thermal wear", ...(ranges.some((r) => /women/i.test(r)) ? ["women's thermal wear", "ladies thermals"] : []), "winter inner wear", "original branded thermals", ...names.map((n) => `${n} thermals`), "WonderVastra"],
+    keywords: [...(local ? [`thermals online ${s.deliveryAreaName}`, `kids thermals ${s.deliveryAreaName}`] : []), ...(local && /delhi/i.test(s.deliveryAreaName) ? ["thermal wear Delhi", "thermals Gurgaon", "thermals Noida"] : []), "thermals online India", "kids thermal wear", "baby thermals", "boys thermal set", "girls thermal set", "men's thermal wear", ...(ranges.some((r) => /women/i.test(r)) ? ["women's thermal wear", "ladies thermals"] : []), "winter inner wear", "original branded thermals", ...ranges.filter((r) => !/thermal/i.test(r)).map((r) => `${r.toLowerCase()} online`), ...names.map((n) => `${n} online`), "WonderVastra"],
     openGraph: { siteName: "WonderVastra", type: "website", locale: "en_IN", images: [{ url: "/brand/wondervastra-logo.png", width: 1600, height: 900, alt: "WonderVastra: crafted with trust" }] },
     twitter: { card: "summary_large_image", images: ["/brand/wondervastra-logo.png"] },
     // Codes from Google Search Console / Bing Webmaster Tools (set as Cloudflare variables) prove you own the site.

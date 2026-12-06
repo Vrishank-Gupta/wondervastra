@@ -43,7 +43,10 @@ export function OfferProgress({ quote }: { quote: Quote }) {
             // Piece steps fill by pieces, cart-value steps by rupees.
             const byPieces = t.minPieces > 0;
             const prev = i ? (byPieces ? tiers[i - 1].minPieces : tiers[i - 1].minSubtotal) : 0;
-            const have = byPieces ? quote.pieces : quote.subtotal;
+            // Cart-value steps count what the buyer pays after pack prices, as the offer itself does.
+            // Offers count the cart without combo packs (already at a combo price).
+            const free = t.reward.startsWith("Free");
+            const have = byPieces ? (free ? quote.pieces : quote.offerPieces ?? quote.pieces) : free ? quote.subtotal - (quote.packSaving ?? 0) : quote.offerBase ?? quote.subtotal - (quote.packSaving ?? 0);
             const fill = t.reached ? 1 : Math.max(0, Math.min(1, (have - prev) / Math.max(1, (byPieces ? t.minPieces : t.minSubtotal) - prev)));
             return (
               <li key={`${t.minPieces}-${t.minSubtotal}-${t.reward}`} className="flex min-w-0 flex-1 flex-col items-end">

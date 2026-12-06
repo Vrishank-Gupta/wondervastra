@@ -34,7 +34,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
     capabilities().whatsapp ? "Order updates on WhatsApp" : null,
   ].filter(Boolean) as string[];
   const promoBar: PromoBar | null = promo ? { name: promo.name, endsAt: promo.endsAt, ends: promo.ends, ...promoFacts(cards, offerTiers(offers).at(-1)?.reward ?? null) } : null;
-  const nav = categories.map((c) => ({ name: c.name, slug: c.slug, comingSoon: c.comingSoon }));
+  const nav = categories.map((c) => ({ id: c.id, name: c.name, slug: c.slug, comingSoon: c.comingSoon, parentId: c.parentId, audience: c.audience }));
   return (
     <CartProvider>
       {/* Store-wide promises that product cards and the cart show while they're true (lib/perks.ts, globals.css). */}
@@ -43,7 +43,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
       <Header categories={nav} announcements={announcements} loggedIn={Boolean(customer)} winter={settings.winterLook} sale={promoBar?.name} ribbon={promoBar ? <PromoRibbon promo={promoBar} /> : undefined} />
       {/* data-promo switches on campaign-only touches (e.g. the sticker on product cards) via CSS. */}
       <main data-promo={promoBar ? "on" : undefined}>{children}</main>
-      <Footer categories={nav} settings={settings} />
+      <Footer categories={nav.filter((c) => !c.parentId)} settings={settings} />
       <MobileTabBar loggedIn={Boolean(customer)} />
       <WhatsAppFab number={settings.whatsappNumber} />
       <Suspense fallback={null}><Tracker /></Suspense>

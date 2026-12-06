@@ -51,7 +51,12 @@ export type PriceLine = {
   qty: number;
   deliveryMode: "free" | "flat";
   deliveryCharge: number;
+  /** Make-your-own pack prices of this line's listing (pieces of the listing count together, any size or colour). */
+  packs?: PackPrice[] | null;
+  /** A ready-made combo ("Pack of 4"): already at a combo price, so no further offers or coupons. */
+  combo?: boolean;
 };
+export type PackPrice = { pieces: number; price: number };
 export type PricedLine = PriceLine & {
   unitPrice: number;
   unitMrp: number;
@@ -63,6 +68,14 @@ export type Quote = {
   subtotal: number;
   mrpTotal: number;
   savingsOnPrice: number;
+  /** What make-your-own packs save against single-piece prices ("Pack price"), before any offer. */
+  packSaving: number;
+  /** Each line's share of its listing's pack saving (by line key), so refunds and GST credit the right pieces. */
+  packShares: Record<string, number>;
+  /** What cart offers and coupons count and discount: the goods value without combos (packs already at a combo price). */
+  offerBase: number;
+  /** Pieces that count towards "pick any N" offers: combos left out. */
+  offerPieces: number;
   offer: { name: string; discount: number } | null;
   coupon: { code: string; discount: number; freeShipping: boolean } | null;
   couponError: string | null;
@@ -98,10 +111,12 @@ export function offerCondition(o: Pick<OfferRule, "minSubtotal" | "minPieces">) 
   return `Shop for ${rupees(o.minSubtotal)}`;
 }
 /** Cart rewards a buyer can work towards, smallest step first. Piece-count steps come before cart-value ones. */
-export function offerTiers(offers: OfferRule[], pieces = 0, subtotal = 0): Tier[] {
+/** `discounted`: what discount offers count (the cart without combos); free delivery counts the whole cart. */
+export function offerTiers(offers: OfferRule[], pieces = 0, subtotal = 0, discounted: { pieces: number; subtotal: number } = { pieces, subtotal }): Tier[] {
   return [...offers].filter((o) => o.minSubtotal > 0 || (o.minPieces ?? 0) > 0)
     .sort((a, b) => (b.minPieces ? 1 : 0) - (a.minPieces ? 1 : 0) || (a.minPieces ?? 0) - (b.minPieces ?? 0) || a.minSubtotal - b.minSubtotal || (a.type === "free_shipping" ? -1 : 1))
-    .map((o) => ({ minSubtotal: o.minSubtotal, minPieces: o.minPieces ?? 0, label: offerCondition(o), reward: rewardLabel(o), reached: subtotal >= o.minSubtotal && pieces >= (o.minPieces ?? 0) }));
+    .map((o) => ({ minSubtotal: o.minSubtotal, minPieces: o.minPieces ?? 0, label: offerCondition(o), reward: rewardLabel(o),
+      reached: o.type === "free_shipping" ? subtotal >= o.minSubtotal && pieces >= (o.minPieces ?? 0) : discounted.subtotal >= o.minSubtotal && discounted.pieces >= (o.minPieces ?? 0) }));
 }
 
 export function isLive(r: { active: boolean; startsAt?: number | null; endsAt?: number | null }, now: number) {
@@ -146,6 +161,35 @@ function ruleDiscount(type: string, value: number, base: number, max?: number | 
   return Math.max(0, Math.min(d, base));
 }
 
+/**
+ * The cheapest way to charge `prices` (one entry per piece of a make-your-own listing) using its pack
+ * prices, with any pieces left over at their own price. The dearest pieces go into packs first, which
+ * is what saves the buyer most.
+ */
+export function packTotal(prices: number[], packs: PackPrice[]): number {
+  const ps = [...prices].sort((a, b) => b - a);
+  const valid = packs.filter((k) => Number.isInteger(k.pieces) && k.pieces >= 1 && k.price > 0);
+  const best: number[] = [0];
+  for (let i = 1; i <= ps.length; i++) {
+    let v = best[i - 1] + ps[i - 1];
+    for (const k of valid) if (k.pieces <= i) v = Math.min(v, best[i - k.pieces] + k.price);
+    best.push(v);
+  }
+  return best[ps.length];
+}
+/** Each make-your-own listing's saving in this cart, by listing. */
+export function packSavings(lines: { productId: string; unitPrice: number; qty: number; packs?: PackPrice[] | null }[]) {
+  const out = new Map<string, number>();
+  for (const id of new Set(lines.filter((l) => l.packs?.length).map((l) => l.productId))) {
+    const own = lines.filter((l) => l.productId === id);
+    const prices = own.flatMap((l) => Array<number>(l.qty).fill(l.unitPrice));
+    const full = prices.reduce((a, b) => a + b, 0);
+    const save = full - packTotal(prices, own[0].packs ?? []);
+    if (save > 0) out.set(id, save);
+  }
+  return out;
+}
+
 export function priceCart(input: {
   lines: PriceLine[];
   sales: SaleRule[];
@@ -163,8 +207,25 @@ export function priceCart(input: {
     const unitMrp = Math.max(l.compareAt ?? 0, l.basePrice);
     return { ...l, unitPrice: price, unitMrp, lineTotal: price * l.qty, saleName: sale?.name ?? null };
   });
-  const subtotal = lines.reduce((a, l) => a + l.lineTotal, 0);
+  const fullSubtotal = lines.reduce((a, l) => a + l.lineTotal, 0);
   const mrpTotal = lines.reduce((a, l) => a + l.unitMrp * l.qty, 0);
+  // Make-your-own packs: the pieces cost the pack price. Offers and coupons then go by what's left.
+  const packByProduct = packSavings(lines);
+  const packSaving = [...packByProduct.values()].reduce((a, b) => a + b, 0);
+  // Split each listing's saving over its lines by value; the last line takes the rounding remainder.
+  const packShares: Record<string, number> = {};
+  for (const [id, save] of packByProduct) {
+    const own = lines.filter((l) => l.productId === id);
+    const value = own.reduce((a, l) => a + l.lineTotal, 0);
+    let left = save;
+    own.forEach((l, i) => { const sh = i === own.length - 1 ? left : Math.round((save * l.lineTotal) / value); packShares[l.key] = sh; left -= sh; });
+  }
+  const subtotal = fullSubtotal - packSaving;
+  // Combos (a make-your-own pack at its pack price, or a ready-made "Pack of 4") are already discounted:
+  // they get no further offer or coupon, and don't count towards one. Free delivery still counts everything.
+  const isCombo = (l: PricedLine) => Boolean(l.combo) || packByProduct.has(l.productId);
+  const comboValue = lines.filter(isCombo).reduce((a, l) => a + l.lineTotal - (packShares[l.key] ?? 0), 0);
+  const offerBase = subtotal - comboValue;
 
   // Delivery: per listing, combined into one parcel charge.
   const charges = lines.filter((l) => l.deliveryMode === "flat").map((l) => l.deliveryCharge);
@@ -173,14 +234,18 @@ export function priceCart(input: {
 
   const liveOffers = input.offers.filter((o) => isLive(o, now));
   const pieces = lines.reduce((a, l) => a + l.qty, 0);
-  const qualifying = liveOffers.filter((o) => subtotal >= o.minSubtotal && pieces >= (o.minPieces ?? 0));
+  const offerPieces = lines.filter((l) => !isCombo(l)).reduce((a, l) => a + l.qty, 0);
+  const qualifies = (o: OfferRule) => o.type === "free_shipping"
+    ? subtotal >= o.minSubtotal && pieces >= (o.minPieces ?? 0)
+    : offerBase >= o.minSubtotal && offerPieces >= (o.minPieces ?? 0);
+  const qualifying = liveOffers.filter(qualifies);
 
   // Best cart-value discount.
   let offer: OfferRule | null = null;
   let offerDiscount = 0;
   for (const o of qualifying) {
     if (o.type === "free_shipping") continue;
-    const d = ruleDiscount(o.type, o.value, subtotal, o.maxDiscount);
+    const d = ruleDiscount(o.type, o.value, offerBase, o.maxDiscount);
     if (d > offerDiscount) { offer = o; offerDiscount = d; }
   }
 
@@ -189,10 +254,14 @@ export function priceCart(input: {
   let coupon: Quote["coupon"] = null;
   const c = input.coupon;
   if (c && !couponError) {
-    const eligible = c.excludeSaleItems ? lines.filter((l) => !l.saleName).reduce((a, l) => a + l.lineTotal, 0) : subtotal;
+    // Combos never take a coupon; "not for sale items" also leaves out pieces on sale.
+    const eligible = c.excludeSaleItems
+      ? lines.filter((l) => !l.saleName && !isCombo(l)).reduce((a, l) => a + l.lineTotal, 0)
+      : offerBase;
     if (!isLive(c, now)) couponError = "This coupon has expired or is not active yet.";
-    else if (subtotal < c.minSubtotal) couponError = `Add items worth ${rupees(c.minSubtotal - subtotal)} more to use ${c.code}.`;
-    else if (c.excludeSaleItems && eligible === 0) couponError = `${c.code} doesn't apply to items already on sale.`;
+    else if (offerBase === 0 && lines.length) couponError = `${c.code} doesn't apply to combo packs: they're already at a combo price.`;
+    else if (offerBase < c.minSubtotal) couponError = `Add items worth ${rupees(c.minSubtotal - offerBase)} more to use ${c.code}${comboValue ? " (combo packs don't count)" : ""}.`;
+    else if (c.excludeSaleItems && eligible === 0) couponError = `${c.code} doesn't apply to items already on sale or to combo packs.`;
     else {
       coupon = {
         code: c.code,
@@ -228,7 +297,7 @@ export function priceCart(input: {
 
   // Total discount can't take the goods value below Re 1.
   const couponDiscount = coupon?.discount ?? 0;
-  const maxDiscount = Math.max(0, subtotal - 100);
+  const maxDiscount = Math.max(0, Math.min(subtotal - 100, offerBase));
   const totalDiscount = offerDiscount + couponDiscount;
   if (totalDiscount > maxDiscount) {
     const over = totalDiscount - maxDiscount;
@@ -241,23 +310,28 @@ export function priceCart(input: {
 
   const codFee = input.paymentMethod === "cod" ? input.codFee : 0;
   const finalCoupon = coupon?.discount ?? 0;
-  const total = lines.length ? subtotal - offerDiscount - finalCoupon + shipping + codFee : 0;
+  const total = lines.length ? subtotal - offerDiscount - finalCoupon + shipping + codFee : 0; // subtotal is after pack prices
 
   // Nudge: closest offer not yet unlocked, skipping free delivery when delivery is already free.
   // A higher tier is only a nudge if it beats what the buyer already gets.
   // For a piece-count offer, "beats" assumes the next piece costs about the same as the average one so far.
-  const avg = pieces ? subtotal / pieces : 0;
+  // Offers other than free delivery go by the cart without combos.
+  const avg = offerPieces ? offerBase / offerPieces : pieces ? subtotal / pieces : 0;
   const nextRule = liveOffers
-    .filter((o) => o.minSubtotal > subtotal || (o.minPieces ?? 0) > pieces)
+    .filter((o) => !qualifies(o))
     .filter((o) => !(o.type === "free_shipping" && (shipping === 0 || baseShipping === 0)))
-    .filter((o) => o.type === "free_shipping" || ruleDiscount(o.type, o.value, Math.max(o.minSubtotal, subtotal + avg * Math.max(0, (o.minPieces ?? 0) - pieces)), o.maxDiscount) > offerDiscount)
+    .filter((o) => o.type === "free_shipping" || ruleDiscount(o.type, o.value, Math.max(o.minSubtotal, offerBase + avg * Math.max(0, (o.minPieces ?? 0) - offerPieces)), o.maxDiscount) > offerDiscount)
     .sort((a, b) => (a.minPieces ?? 0) - (b.minPieces ?? 0) || a.minSubtotal - b.minSubtotal)[0];
 
   return {
     lines,
-    subtotal,
+    subtotal: fullSubtotal,
     mrpTotal,
-    savingsOnPrice: mrpTotal - subtotal,
+    savingsOnPrice: mrpTotal - fullSubtotal,
+    packSaving,
+    packShares,
+    offerBase,
+    offerPieces,
     offer: offer && offerDiscount > 0 ? { name: offer.name, discount: offerDiscount } : null,
     coupon,
     couponError,
@@ -265,11 +339,11 @@ export function priceCart(input: {
     shippingNote,
     codFee,
     total,
-    totalSavings: mrpTotal - subtotal + offerDiscount + finalCoupon + (baseShipping - shipping),
+    totalSavings: mrpTotal - fullSubtotal + packSaving + offerDiscount + finalCoupon + (baseShipping - shipping),
     nextOffer: nextRule
-      ? { name: nextRule.name, type: nextRule.type, value: nextRule.value, remaining: Math.max(0, nextRule.minSubtotal - subtotal), minSubtotal: nextRule.minSubtotal, piecesLeft: Math.max(0, (nextRule.minPieces ?? 0) - pieces), minPieces: nextRule.minPieces ?? 0 }
+      ? { name: nextRule.name, type: nextRule.type, value: nextRule.value, remaining: Math.max(0, nextRule.minSubtotal - (nextRule.type === "free_shipping" ? subtotal : offerBase)), minSubtotal: nextRule.minSubtotal, piecesLeft: Math.max(0, (nextRule.minPieces ?? 0) - (nextRule.type === "free_shipping" ? pieces : offerPieces)), minPieces: nextRule.minPieces ?? 0 }
       : null,
-    tiers: lines.length ? offerTiers(liveOffers, pieces, subtotal) : [],
+    tiers: lines.length ? offerTiers(liveOffers, pieces, subtotal, { pieces: offerPieces, subtotal: offerBase }) : [],
     pieces,
   };
 }

@@ -148,6 +148,6 @@ ${m.cta ? `<tr><td style="padding:4px 0 ${m.secondary ? 10 : 20}px">${button(m.c
 ${m.secondary ? `<tr><td style="padding:0 0 20px;font-family:${FONT};font-size:14px"><a href="${e(m.secondary.url)}" style="color:${C.maroon};font-weight:600">${e(m.secondary.label)} →</a></td></tr>` : ""}
 </table></td></tr>
 <tr><td align="center" style="padding:20px 16px 0;font-family:${FONT};font-size:12px;line-height:1.7;color:${C.soft}">
-${help}<br><span style="color:${C.faint}">${e(footer)}</span><br><span style="color:${C.faint}">WonderVastra · 100% original thermals · Delhi NCR</span></td></tr>
+${help}<br><span style="color:${C.faint}">${e(footer)}</span><br><span style="color:${C.faint}">WonderVastra · 100% original brands · Delhi NCR</span></td></tr>
 </table></td></tr></table></body></html>`;
 }

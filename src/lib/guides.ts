@@ -1,3 +1,4 @@
+import { readyPackPieces } from "./combos";
 /**
  * Buying guides: plain answers to what shoppers (and AI assistants answering them) ask about thermals.
  * Facts come from the live catalogue: each brand's own size chart, fabric, care and our prices, so the
@@ -8,7 +9,11 @@ import { getProductBySlug } from "./catalog";
 import { money } from "./format";
 
 export type SizeTable = { title: string; columns: string[]; rows: string[][] };
-export type GuideProduct = Buyable & { material: string | null; care: string | null; chart: SizeTable[]; features: string[]; setFrom: number | null; pieceFrom: number | null };
+export type GuideProduct = Buyable & {
+  material: string | null; care: string | null; chart: SizeTable[]; features: string[]; setFrom: number | null; pieceFrom: number | null;
+  /** Ready-made packs on sale ("Pack of 4"): the cheapest one. Not counted as single pieces. */
+  readyPackFrom: { pieces: number; price: number } | null;
+};
 
 export async function guideProducts(slug?: string): Promise<GuideProduct[]> {
   const items = await getBuyables(slug);
@@ -21,10 +26,12 @@ export async function guideProducts(slug?: string): Promise<GuideProduct[]> {
     try { chart = Array.isArray(p.sizeChart) ? p.sizeChart as SizeTable[] : JSON.parse(String(p.sizeChart ?? "[]")); } catch { chart = []; }
     const features = (p.description ?? "").split("\n").filter((l) => l.trim().startsWith("•")).map((l) => l.replace(/^\s*•\s*/, "").trim());
     const inStock = b.choices.filter((c) => c.stock > 0);
-    const sets = inStock.filter((c) => c.isSet), pieces = inStock.filter((c) => !c.isSet);
+    const packs = inStock.filter((c) => readyPackPieces(c.pick) != null).sort((a, b) => a.price - b.price);
+    const sets = inStock.filter((c) => c.isSet), pieces = inStock.filter((c) => !c.isSet && readyPackPieces(c.pick) == null);
     out.push({ ...b, material: p.material, care: p.care, chart, features,
       setFrom: sets.length ? Math.min(...sets.map((c) => c.price)) : null,
-      pieceFrom: pieces.length ? Math.min(...pieces.map((c) => c.price)) : null });
+      pieceFrom: pieces.length ? Math.min(...pieces.map((c) => c.price)) : null,
+      readyPackFrom: packs.length ? { pieces: readyPackPieces(packs[0].pick)!, price: packs[0].price } : null });
   }
   return out;
 }

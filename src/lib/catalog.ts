@@ -1,3 +1,4 @@
+import { readyPackPieces } from "./combos";
 import { cheapestSet, isBottom, isSetName, isTop, parseChoice } from "./sets";
 import { sizeKey } from "./utils";
 import { cache } from "react";
@@ -11,6 +12,10 @@ const { products, productImages, variants, categories, brands, reviews, sales, c
 export type ProductCard = {
   /** Sold as top + bottom: price and MRP are for the set; piecePrice is the cheapest single piece. */
   setOf2?: boolean; piecePrice?: number | null; minPieces?: number;
+  /** Ready-made pack options on sale ("Pack of 2", "Pack of 4"): their piece counts, smallest first. Empty for other listings. */
+  readyPacks?: number[];
+  /** Make-your-own packs: the smallest pack ("3 for ₹499"); when single pieces aren't sold, price and MRP are this pack's. */
+  pack?: { pieces: number; price: number } | null;
   id: string; name: string; slug: string; shortDescription: string | null;
   categoryId: string; categoryName: string; categorySlug: string;
   brandId: string | null; brandName: string | null; brandSlug: string | null; isHouse: boolean;
@@ -31,8 +36,13 @@ export function salesWithItems<T extends { name: string }>(sales: T[], cards: { 
 }
 export const getLiveSales = cache(async (): Promise<SaleRule[]> => {
   const now = Date.now();
-  const rows = await memo("sales", () => db.select().from(sales).where(eq(sales.active, true)));
-  return rows.filter((s) => isLive(s, now)) as SaleRule[];
+  const [rows, cats] = await Promise.all([
+    memo("sales", () => db.select().from(sales).where(eq(sales.active, true))),
+    memo("category-tree", () => db.select({ id: categories.id, parentId: categories.parentId }).from(categories)),
+  ]);
+  // A sale on a main category covers its sub-categories too ("20% off Socks" includes Ankle socks).
+  return (rows.filter((s) => isLive(s, now)) as SaleRule[]).map((s) => s.scope !== "category" ? s
+    : { ...s, targetIds: [...new Set([...s.targetIds, ...cats.filter((c) => c.parentId && s.targetIds.includes(c.parentId)).map((c) => c.id)])] });
 });
 export const getLiveOffers = cache(async (): Promise<OfferRule[]> => {
   const now = Date.now();
@@ -44,15 +54,56 @@ export const getActiveCategories = cache(() => memo("categories", async () => {
   const counts = await db.select({ id: products.categoryId, n: sql<number>`count(*)`, onSale: sql<number>`sum(case when ${products.comingSoon} then 0 else 1 end)` })
     .from(products).where(eq(products.status, "active")).groupBy(products.categoryId);
   const map = new Map(counts.map((c) => [c.id, c]));
+  // A main range counts its sub-ranges' listings too ("Socks" shows while its listings sit in "Ankle socks").
+  // A sub-range whose main range is hidden is hidden with it.
+  const visibleIds = new Set(cats.map((c) => c.id));
+  const own = (id: string) => ({ n: Number(map.get(id)?.n ?? 0), onSale: Number(map.get(id)?.onSale ?? 0) });
+  const withKids = (c: (typeof cats)[number]) => {
+    const kids = cats.filter((k) => k.parentId === c.id);
+    return [c, ...kids].reduce((a, x) => ({ n: a.n + own(x.id).n, onSale: a.onSale + own(x.id).onSale }), { n: 0, onSale: 0 });
+  };
   // A category with no live listings never appears, so the store can't look half-empty, unless the seller
   // ticked "Show as Coming soon" (a range launching next). One whose listings are all "Coming soon" also shows
   // as launching. Either way it sorts after the ones you can buy today, and becomes normal once something is on sale.
   return cats
-    .map((c) => ({ ...c, productCount: Number(map.get(c.id)?.n ?? 0), buyableCount: Number(map.get(c.id)?.onSale ?? 0) }))
+    .filter((c) => !c.parentId || visibleIds.has(c.parentId))
+    .map((c) => {
+      const t = c.parentId ? own(c.id) : withKids(c);
+      return { ...c, parentId: c.parentId && visibleIds.has(c.parentId) ? c.parentId : null, audience: audienceOf(c, cats), productCount: t.n, buyableCount: t.onSale };
+    })
     .filter((c) => c.productCount > 0 || c.comingSoon)
     .map((c) => ({ ...c, comingSoon: c.buyableCount === 0 }))
     .sort((a, b) => Number(a.comingSoon) - Number(b.comingSoon));
 }));
+
+/** "men", "women", "kids", "all", or several groups joined by commas ("men,women"); see whoSet in lib/ranges. */
+export type Audience = "men" | "women" | "kids" | "all" | (string & {});
+export const AUDIENCES: { key: Exclude<Audience, "all">; label: string }[] = [{ key: "men", label: "Men" }, { key: "women", label: "Women" }, { key: "kids", label: "Kids" }];
+/** Who a range is for: what the seller chose, else its main range's, else guessed from the name ("Women's Leggings" → women). */
+export function audienceOf(c: { name: string; audience?: string | null; parentId?: string | null }, all: { id: string; name: string; audience?: string | null }[] = []): Audience {
+  if (c.audience) return c.audience as Audience;
+  const parent = c.parentId ? all.find((x) => x.id === c.parentId) : null;
+  if (parent?.audience) return parent.audience as Audience;
+  const n = `${parent?.name ?? ""} ${c.name}`.toLowerCase();
+  if (/\b(kid|kids|child|children|baby|boys?|girls?|infant|toddler)\b|kids'/.test(n)) return "kids";
+  if (/\b(women|woman|ladies|lady|her)\b|women's/.test(n)) return "women";
+  if (/\b(men|man|gents|him)\b|men's/.test(n)) return "men";
+  return "all";
+}
+/** Categories for the listing form: grouped (parent), with the sizes and audience each one uses. */
+export function formCategories(cats: { id: string; name: string; parentId: string | null; sizes: string[]; audience: string | null; active: boolean; sortOrder: number }[], keepId?: string) {
+  const live = cats.filter((c) => c.active || c.id === keepId);
+  return live.map((c) => ({
+    id: c.id, name: c.name, parentId: c.parentId && live.some((x) => x.id === c.parentId) ? c.parentId : null,
+    sizes: rangeSizes(c, cats), audience: audienceOf(c, cats),
+  }));
+}
+export type FormCategory = ReturnType<typeof formCategories>[number];
+/** The sizes a range offers on the listing form: its own, else its main range's. */
+export function rangeSizes(c: { sizes?: string[] | null; parentId?: string | null }, all: { id: string; sizes?: string[] | null }[]) {
+  if (c.sizes?.length) return c.sizes;
+  return all.find((x) => x.id === c.parentId)?.sizes ?? [];
+}
 
 /** Visible brands that have live listings, in the seller's display order. */
 export const getActiveBrands = cache(() => memo("brands", async () => {
@@ -78,6 +129,8 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
   return rows.flatMap((p) => {
     const cat = cats.find((c) => c.id === p.categoryId);
     if (!cat || !cat.active) return [];
+    // A sub-category is hidden with its main category.
+    if (cat.parentId && cats.find((c) => c.id === cat.parentId)?.active === false) return [];
     // A hidden brand hides its listings too, the same way a hidden category does.
     const brand = p.brandId ? brandRows.find((b) => b.id === p.brandId) ?? null : null;
     if (brand && !brand.active) return [];
@@ -94,6 +147,10 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
     }));
     let cardPrice = price;
     if (set) { cardPrice = set.price; mrp = set.mrp; }
+    // Make-your-own packs: the smallest pack, at most what its pieces cost one by one.
+    const small = p.packs?.length ? [...p.packs].sort((a, b) => a.pieces - b.pieces)[0] : null;
+    const pack = small ? { pieces: small.pieces, price: Math.min(small.price, small.pieces * price) } : null;
+    if (pack && p.minPieces > 1) { mrp = Math.max(mrp * pack.pieces, pack.price); cardPrice = pack.price; }
     const totalStock = p.forceOutOfStock || p.comingSoon ? 0 : vs.reduce((a, v) => a + Math.max(0, v.stock), 0);
     const r = ratings.find((x) => x.id === p.id);
     const colors = new Map<string, string | null>();
@@ -107,7 +164,8 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
       brandId: brand?.id ?? null, brandName: brand?.name ?? null, brandSlug: brand?.slug ?? null, isHouse: brand?.isHouse ?? false,
       images: imgs.filter((i) => i.productId === p.id).map((i) => ({ url: i.url, alt: i.alt })),
       price: cardPrice, mrp, discountPct: mrp > cardPrice ? Math.round(((mrp - cardPrice) / mrp) * 100) : 0,
-      setOf2: Boolean(set), piecePrice: set ? set.piece : null, minPieces: p.minPieces,
+      setOf2: Boolean(set), piecePrice: set ? set.piece : null, minPieces: p.minPieces, pack,
+      readyPacks: [...new Set(vs.map((v) => readyPackPieces(v.option2)).filter((n): n is number => n != null))].sort((a, b) => a - b),
       saleName: sale?.name ?? null, saleBadge: sale?.badge ?? null, saleEndsAt: sale && !isOpenEnded(sale.endsAt) ? sale.endsAt : null,
       inStock: totalStock > 0, totalStock, lowStock: totalStock > 0 && totalStock <= p.lowStockThreshold, showStockCount: p.showStockCount,
       comingSoon: p.comingSoon, launchNote: p.launchNote,
@@ -116,7 +174,8 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
       colors: [...colors].map(([name, hex]) => ({ name, hex })),
       sizes: [...new Set(vs.map((v) => v.option1))],
       tags: p.tags, featured: p.featured, createdAt: p.createdAt, updatedAt: p.updatedAt,
-      singleVariantId: vs.length === 1 ? vs[0].id : null,
+      // Quick "add to cart" from the card only for a one-option listing sold one at a time.
+      singleVariantId: vs.length === 1 && !pack && p.minPieces <= 1 ? vs[0].id : null,
     }];
   });
 }));

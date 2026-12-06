@@ -6,16 +6,18 @@ import { JsonLd, liveRanges, organization, rangeShort, website } from "@/lib/seo
 import Image from "next/image";
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
-import { ArrowRight, Star } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { db, schema } from "@/db";
 import { Countdown } from "@/components/store/countdown";
 import { CopyCode } from "@/components/store/copy-code";
-import { TrustStrip } from "@/components/store/footer";
 import { HeroCarousel, type Slide } from "@/components/store/hero-carousel";
 import { PromoHero } from "@/components/store/promo-hero";
 import { activePromo } from "@/lib/promo";
 import { ProductCard } from "@/components/store/product-card";
 import { RangeGrid } from "@/components/store/range-grid";
+import { StoriesCarousel } from "@/components/store/stories-carousel";
+import { homeStories, storyStats } from "@/lib/stories";
+import { idsFor, rangesFor, shortRange, WHO_LABEL } from "@/lib/ranges";
 import { ProductRail, SectionTitle } from "@/components/store/product-rail";
 import { wishedIds } from "@/components/store/listing";
 import { BrandTile } from "@/components/store/brand-tile";
@@ -46,26 +48,41 @@ export default async function Home() {
   const sale = salesWithItems(sales, cards)[0];
   const saleItems = buyable.filter((c) => c.saleName === sale?.name).slice(0, 10);
   const shownCoupons = coupons.filter((c) => isLive(c, now) && (c.usageLimit == null || c.usedCount < c.usageLimit) && c.description).slice(0, 2);
-  const quotes = topReviews.filter((r) => r.rating >= 4 && r.body).slice(0, 3);
-  const catImage = (slug: string) => {
-    const c = categories.find((x) => x.slug === slug);
-    return c ? c.image ?? cards.find((p) => p.categoryId === c.id)?.images[0]?.url ?? null : null;
-  };
+  const quotes = topReviews.filter((r) => r.rating >= 4 && r.body).slice(0, 6);
+  const [stories, storyStat] = await Promise.all([homeStories(), storyStats()]);
   const daysLeft = sale ? Math.max(1, Math.ceil((sale.endsAt - now) / 86_400_000)) : 0;
 
-  const saleScope = sale ? (sale.scope === "all" ? "everything" : sale.scope === "category" ? categories.filter((c) => sale.targetIds.includes(c.id)).map((c) => c.name.toLowerCase()).join(" and ") || "selected styles" : sale.scope === "brand" ? brands.filter((b) => sale.targetIds.includes(b.id)).map((b) => b.name).join(" and ") || "selected brands" : "selected styles") : "";
+  const saleScope = sale ? (sale.scope === "all" ? "everything" : sale.scope === "category" ? categories.filter((c) => sale.targetIds.includes(c.id) && !(c.parentId && sale.targetIds.includes(c.parentId))).map((c) => c.name.toLowerCase()).join(" and ") || "selected styles" : sale.scope === "brand" ? brands.filter((b) => sale.targetIds.includes(b.id)).map((b) => b.name).join(" and ") || "selected brands" : "selected styles") : "";
   // While a dated campaign runs (lib/promo.ts), its banner replaces the slideshow.
   const promo = activePromo(now);
+  // The store is organised Men / Women / Kids, each with its categories (Men → Thermals, Underwear…).
+  const groups = (["men", "women", "kids"] as const).map((who) => {
+    const ranges = rangesFor(categories, who);
+    const live = ranges.filter((r) => !r.comingSoon);
+    const ids = idsFor(categories, who);
+    const listingPhoto = cards.find((p) => ids.has(p.categoryId) && p.images[0])?.images[0]?.url ?? null;
+    // Men and Kids use the store's own banner shots; Women uses the owner's Dollar Ultra women's photo on its own background.
+    const banner = who === "men" ? bannerSrc("brands") : who === "kids" ? bannerSrc("kids") : bannerSrc("women");
+    // Tiles: the women's banner leaves room above her for slide text, so her tile uses the product photo instead.
+    const photo = (who === "women" ? listingPhoto ?? ranges.find((r) => r.image)?.image : null) ?? banner.tall;
+    const brandsIn = [...new Set(cards.filter((p) => ids.has(p.categoryId) && p.inStock).map((p) => p.brandName).filter(Boolean))] as string[];
+    return { who, label: WHO_LABEL[who], ranges, live, photo, banner, brandsIn, soon: live.length === 0 };
+  }).filter((g) => g.ranges.length > 0);
   const slides: Slide[] = [
-    ...(categories.some((c) => c.slug === "kids-thermals" && !c.comingSoon) ? [{ key: "kids", eyebrow: "Ages 2 to 11 · Amul, Dollar", title: "Kids' thermals",
-      text: "Soft, warm layers for little ones. 100% original brands, below MRP.", cta: "Shop kids'", href: "/c/kids-thermals",
-      ...bannerSrc("kids"), alt: "Boy in a Dollar Ultra charcoal thermal top and trouser" }] : []),
+    // One slide each for Men, Women and Kids; a group with nothing on sale yet says Coming soon and goes last.
+    ...[...groups].sort((a, b) => Number(a.soon) - Number(b.soon)).map((g) => ({
+      key: `who-${g.who}`, eyebrow: g.soon ? "Coming soon" : g.live.map((r) => shortRange(r.name)).slice(0, 3).join(" · ") + (g.live.length > 3 ? " & more" : ""), title: g.who === "kids" ? "For kids" : `For ${g.label.toLowerCase()}`,
+      text: g.soon ? `${g.ranges.map((r) => r.name).join(", ")}: the same original brands, below MRP.` : `${g.brandsIn.length ? `${g.brandsIn.slice(0, 3).join(", ")}. ` : ""}100% original brands, below MRP.`,
+      cta: g.soon ? "Take a look" : `Shop ${g.label.toLowerCase()}`, href: `/${g.who}`,
+      ...g.banner, alt: g.who === "kids" ? "Boy in a charcoal thermal top and trouser" : g.who === "women" ? "Woman in a charcoal Dollar Ultra thermal top and bottom" : "Man in a full-sleeve thermal set",
+    })),
     ...(sale ? [{
       key: "sale", eyebrow: isOpenEnded(sale.endsAt) ? "On now" : `Ends in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`, title: sale.name,
       text: `${sale.type === "percent" ? `${sale.value}% off` : `${money(sale.value)} off`} ${saleScope}.`, cta: "Shop the sale", href: "/sale",
       ...bannerSrc("sale"), alt: "Man in warm winter wear outdoors in the snow",
     }] : []),
-    ...(partners.length > 0 ? [{ key: "brands", eyebrow: `${partners.length} trusted ${partners.length === 1 ? "brand" : "brands"}`, title: "Brands you know",
+    // The brands slide shares the men's photo, so it only shows when there's no men's slide.
+    ...(partners.length > 0 && !groups.some((g) => g.who === "men" && !g.soon) ? [{ key: "brands", eyebrow: `${partners.length} trusted ${partners.length === 1 ? "brand" : "brands"}`, title: "Brands you know",
       text: `${partners.slice(0, 4).map((b) => b.name).join(", ")}${partners.length > 4 ? " and more" : ""}. Genuine stock, one cart.`, cta: "Shop by brand", href: "/brands",
       ...bannerSrc("brands"), alt: "Man in a Dollar Ultra full-sleeve thermal set" }] : []),
     ...(house ? [{ key: "label", eyebrow: houseItems.some((c) => !c.comingSoon) ? "Our own label" : "Coming soon", title: house.name,
@@ -73,12 +90,19 @@ export default async function Home() {
       ...bannerSrc("label"), alt: "Man in a plain white hoodie" }] : []),
   ];
 
-  // A tile for every range on sale (a new category gets one as soon as it has a listing with a photo).
-  const TILE_TEXT: Record<string, string> = { "kids-thermals": "Warmers for ages 2 to 11", "mens-thermals": "Warm base layers for winter", "womens-thermals": "Soft, warm layers for her" };
-  const promos = categories
-    .filter((c) => !c.comingSoon && !houseItems.some((h) => h.categoryId === c.id) && catImage(c.slug))
-    .map((c) => ({ slug: c.slug, title: c.name.replace(/Thermals$/, "thermals"), text: TILE_TEXT[c.slug] ?? c.tagline ?? "Original brands, below MRP" }));
-  const launching = categories.filter((c) => c.comingSoon && !houseItems.some((h) => h.categoryId === c.id));
+  // Make-your-own packs ("3 for ₹499, pick your colours") get their own strip on the home page.
+  const packItems = buyable.filter((c) => c.pack).slice(0, 10);
+  const audienceTab = (key: "men" | "women" | "kids", label: string) => {
+    const ids = idsFor(categories, key);
+    const all = byNew.filter((p) => ids.has(p.categoryId));
+    return { label, href: `/${key}`, items: all.slice(0, 10), count: all.length };
+  };
+  const tiers = offerTiers(offers);
+  // "Shop by budget": price steps that each hold some, but not all, of what's on sale.
+  const budgets = [29900, 49900, 99900].map((max) => ({ max, n: buyable.filter((c) => c.price <= max).length })).filter((b, i, all) => b.n > 0 && b.n < buyable.length && (i === 0 || b.n > all[i - 1].n));
+  // Bestsellers only when they'd add styles the grid above doesn't already show.
+  const moreBest = bestsellers.filter((p) => !fresh.includes(p));
+  const launching = categories.filter((c) => c.comingSoon && !c.parentId && !houseItems.some((h) => h.categoryId === c.id));
 
   return (
     <>
@@ -87,71 +111,99 @@ export default async function Home() {
       {promo ? <PromoHero promo={promo} cards={cards} extra={offerTiers(offers).at(-1)?.reward.replace(/ off.*$/, "") ?? null} /> : <HeroCarousel slides={slides} winter={settings.winterLook} />}
       <div className="border-b border-line"><PerksBar settings={settings} className="container-x py-3 lg:justify-center" /></div>
 
-      {(offers.length > 0 || shownCoupons.length > 0) && (
-        <section aria-label="Offers" className="border-b border-line">
-          <div className="container-x py-3"><div className="rail lg:grid lg:grid-flow-col lg:auto-cols-fr">
-            {offerTiers(offers).length > 0 && (
-              <div className="flex min-w-[12rem] shrink-0 flex-col justify-center pr-2 lg:min-w-0">
-                <p className="text-[13px] font-bold tracking-[0.1em] uppercase">Extra savings</p>
-                <p className="text-xs text-ink-soft">On top of prices already below MRP. Applied in your cart.</p>
-              </div>
-            )}
-            {offerTiers(offers).map((t) => (
-              <div key={`${t.minPieces}-${t.minSubtotal}-${t.reward}`} className="flex min-w-[13rem] shrink-0 items-center gap-3 border border-dashed border-ink/40 px-4 py-3">
-                <span className="leading-none"><span className="block text-[11px] font-bold tracking-[0.1em] text-madder uppercase">Extra</span><span className="font-display text-3xl text-madder">{t.reward.replace(/ off.*$/, "").replace("Free delivery", "Free")}</span></span>
-                <span className="text-xs leading-snug"><b className="block text-[13px] uppercase">{t.reward.startsWith("Free") ? "Delivery" : "Off on top"}</b>{t.label.toLowerCase().startsWith("pick") ? `${t.label} pieces, mix any styles` : `${t.label} or more`}</span>
-              </div>
-            ))}
-            {shownCoupons.map((c) => (
-              <div key={c.id} className="flex min-w-[17rem] shrink-0 items-center justify-between gap-3 border border-dashed border-ink/40 px-4 py-3">
-                <span className="text-xs leading-snug"><b className="block text-[13px] uppercase">{c.description}</b>Use code at checkout</span>
-                <CopyCode code={c.code} />
-              </div>
-            ))}
-          </div></div>
+      {(tiers.length > 0 || shownCoupons.length > 0) && (
+        <section aria-label="Offers" className="border-b border-line bg-sand-soft">
+          <div className="container-x py-4">
+            <p className="mb-2.5 text-xs text-ink-soft"><b className="mr-1.5 text-[13px] tracking-[0.1em] text-ink uppercase">Extra savings</b>On top of prices already below MRP</p>
+            {/* Every offer as the same card: the saving big, then what it takes. Swipe on phones, one row on wide screens. */}
+            <div className={`rail lg:grid lg:gap-3 ${tiers.length + shownCoupons.length >= 4 ? "lg:grid-cols-4" : tiers.length + shownCoupons.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
+              {tiers.map((t) => (
+                <div key={`${t.minPieces}-${t.minSubtotal}-${t.reward}`} className="flex w-[72%] shrink-0 items-center gap-3 border border-line bg-white px-4 py-3 sm:w-[40%] lg:w-auto" data-testid="offer-card">
+                  <span className="font-display shrink-0 text-[2rem] leading-none text-madder">{t.reward.startsWith("Free") ? "Free" : t.reward.replace(/ off.*$/, "")}</span>
+                  <span className="min-w-0 text-xs leading-snug text-ink-soft"><b className="block text-sm text-ink">{t.reward.startsWith("Free") ? "Delivery" : "Extra off"}</b>{t.minPieces > 0 ? `${t.label} pieces, mix any styles` : `${t.label} or more`}. Applied in your cart.</span>
+                </div>
+              ))}
+              {shownCoupons.map((c) => (
+                <div key={c.id} className="flex w-[72%] shrink-0 items-center justify-between gap-3 border border-line bg-white px-4 py-3 sm:w-[40%] lg:w-auto" data-testid="offer-card">
+                  <span className="min-w-0 text-xs leading-snug text-ink-soft"><b className="block text-sm text-ink">{c.description}</b>Use the code at checkout</span>
+                  <CopyCode code={c.code} />
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
       )}
 
-
-      {promos.length > 0 && (
-        <section aria-label="Shop by range" className={`container-x grid gap-2 pt-8 sm:gap-3 sm:pt-10 ${promos.length >= 3 ? "grid-cols-3" : promos.length === 2 ? "grid-cols-2" : ""}`}>
-          {promos.map((p) => (
-            <Link key={p.slug} href={`/c/${p.slug}`} className={`group relative block overflow-hidden bg-sand-soft sm:aspect-[5/4] lg:aspect-[16/11] ${promos.length >= 2 ? "aspect-[3/4]" : "aspect-[4/3]"}`}>
-              <Image src={catImage(p.slug)!} alt="" fill sizes={promos.length >= 3 ? "(max-width:640px) 100vw, 33vw" : "(max-width:640px) 100vw, 50vw"} className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
-              <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-              <span className={`absolute inset-x-0 bottom-0 text-white sm:p-7 ${promos.length >= 2 ? "p-2.5" : "p-5"}`}>
-                <span className={`font-display block leading-[0.95] ${promos.length >= 3 ? "text-xl sm:text-3xl lg:text-4xl xl:text-5xl" : promos.length === 2 ? "text-2xl sm:text-5xl" : "text-4xl sm:text-5xl"}`}>{p.title}</span>
-                <span className={`mt-1 text-sm text-white/85 ${promos.length >= 2 ? "hidden sm:block" : "block"}`}>{p.text}</span>
-                <span className="mt-2 hidden items-center gap-1 sm:mt-3 sm:inline-flex text-xs font-bold tracking-[0.1em] uppercase underline underline-offset-4">Shop now <ArrowRight size={14} aria-hidden /></span>
-              </span>
-            </Link>
-          ))}
+      {groups.length > 0 && (
+        <section aria-label="Shop by category" className="container-x pt-8 sm:pt-10" data-testid="category-tiles">
+          <SectionTitle title="Shop by category" href="/shop" cta="Shop all" />
+          {/* Men / Women / Kids side by side, each with its categories listed underneath (Thermals, Underwear…). */}
+          <div className={`grid gap-2 sm:gap-4 ${groups.length >= 3 ? "grid-cols-3" : groups.length === 2 ? "grid-cols-2" : "grid-cols-1 sm:max-w-md"}`}>
+            {groups.map((g) => (
+              <div key={g.who} data-testid={`group-${g.who}`}>
+                <Link href={`/${g.who}`} className="group relative block aspect-[3/4] overflow-hidden bg-wine sm:aspect-[4/5] lg:aspect-square" aria-label={`Shop ${g.label.toLowerCase()}${g.soon ? ", coming soon" : ""}`}>
+                  {/* No photo yet (a group with only a Coming soon range): the plain wine tile still reads well. */}
+                  {g.photo && <Image src={g.photo} alt="" fill sizes={groups.length >= 3 ? "(max-width:640px) 33vw, 30vw" : "(max-width:640px) 50vw, 45vw"} className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
+                  <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-transparent" />
+                  {g.soon && <span className="absolute top-2 left-2 bg-gold-light px-1.5 py-0.5 text-[10px] font-bold tracking-[0.08em] text-wine uppercase sm:text-xs">Coming soon</span>}
+                  <span className="absolute inset-x-0 bottom-0 p-2.5 text-white sm:p-6">
+                    <span className="font-display block text-2xl leading-[0.95] sm:text-5xl lg:text-6xl">{g.label}</span>
+                    <span className="mt-2 hidden items-center gap-1 text-xs font-bold tracking-[0.1em] uppercase underline underline-offset-4 sm:inline-flex">Shop {g.label.toLowerCase()} <ArrowRight size={14} aria-hidden /></span>
+                  </span>
+                </Link>
+                <ul className="mt-1 sm:mt-2">
+                  {g.ranges.map((r) => (
+                    <li key={r.id}>
+                      <Link href={`/c/${r.slug}`} className="flex min-h-10 items-center justify-between gap-1 border-b border-line py-1.5 text-[13px] font-semibold hover:text-madder sm:text-sm">
+                        <span className="min-w-0 leading-tight">{shortRange(r.name)}{r.comingSoon && <span className="ml-1 text-[11px] font-normal text-ink-soft">Soon</span>}</span>
+                        <ChevronRight size={15} aria-hidden className="shrink-0 text-ink-soft" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {budgets.length > 1 && (
+        <section aria-label="Shop by budget" className="container-x pt-8 sm:pt-10" data-testid="budget-tiles">
+          <h2 className="mb-3 text-2xl sm:text-3xl">Shop by budget</h2>
+          <div className={`grid gap-2 sm:gap-3 ${budgets.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+            {budgets.map((b) => (
+              <Link key={b.max} href={`/shop?max=${b.max}&sort=price_asc`} className="group flex flex-col justify-between border border-ink px-3 py-3 transition-colors hover:bg-ink hover:text-white sm:flex-row sm:items-end sm:px-5 sm:py-5">
+                <span><span className="block text-[11px] font-bold tracking-[0.1em] text-ink-soft uppercase group-hover:text-white/70">Under</span><span className="font-display block text-3xl leading-none sm:text-5xl">{money(b.max + 100).replace(/\.00$/, "")}</span></span>
+                <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold sm:mt-0">{b.n} styles <ArrowRight size={14} aria-hidden /></span>
+              </Link>
+            ))}
+          </div>
         </section>
       )}
       {/* One grid with a tab per range: fills the screen while each range has only a few styles. */}
-      <RangeGrid title="Shop thermals" wished={wished} tabs={[
+      <RangeGrid title="New & popular" wished={wished} tabs={[
         { label: "All", href: "/shop", items: fresh.slice(0, 10), count: buyable.length },
-        ...categories.filter((c) => !c.comingSoon && !houseItems.some((h) => h.categoryId === c.id)).map((c) => {
-          const all = byNew.filter((p) => p.categoryId === c.id);
-          return { label: c.name.replace(/\s+thermals?$/i, ""), href: `/c/${c.slug}`, items: all.slice(0, 10), count: all.length };
-        }),
+        audienceTab("men", "Men"), audienceTab("women", "Women"), audienceTab("kids", "Kids"),
       ]} />
-      <section aria-label="Family pack" className="container-x pt-8 sm:pt-12">
-        <Link href="/family-pack" className="group flex flex-wrap items-center justify-between gap-3 border border-ink bg-sand-soft px-4 py-4 sm:px-6 sm:py-5" data-testid="family-pack-cta">
-          <span>
-            <span className="eyebrow block text-madder">Whole family, one order</span>
-            <span className="font-display block text-2xl leading-tight sm:text-3xl">Build a family pack</span>
-            <span className="mt-1 block text-sm text-ink-soft">Pick a thermal and size for each person, kids and adults. More pieces, more extra off.</span>
-          </span>
-          <span className="btn btn-primary">Start <ArrowRight size={16} aria-hidden /></span>
-        </Link>
-      </section>
+      {packItems.length > 0 && (
+        <section aria-label="Make your own pack" className="mt-12 bg-gold-soft py-10 sm:mt-16 sm:py-12" data-testid="pack-strip">
+          <div className="container-x">
+            <SectionTitle title="Make your own pack" href={`/p/${packItems[0].slug}`} cta="Start a pack" />
+            <p className="-mt-2 mb-4 text-sm text-ink-soft">Pick how many, then a colour for each piece. The more you take, the less each one costs.</p>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+              {packItems.map((p) => <ProductCard key={p.id} p={p} wished={wished.includes(p.id)} />)}
+            </div>
+          </div>
+        </section>
+      )}
+      {/* Customer stories the owner picked in admin (or the best order reviews until then), right after the products. */}
+      {(stories.length > 0 || quotes.length > 0) && <StoriesCarousel stats={storyStat} stories={stories.length ? stories : quotes.map((r) => ({ id: r.id, name: r.name, city: null, rating: r.rating, title: null, body: r.body!, product: null, productSlug: null, photo: null, boughtAt: "order" as const }))} />}
+
       {partners.length > 0 && (
         <section className="container-x pt-8 sm:pt-12" aria-label="Shop by brand">
           <SectionTitle title="Shop by brand" href="/brands" cta="All brands" />
           <div className="rail lg:grid lg:grid-cols-[repeat(var(--n),minmax(0,1fr))] lg:gap-3" style={{ "--n": Math.min(5, partners.length + (house ? 1 : 0)) } as React.CSSProperties}>
             {[...(house ? [house] : []), ...partners].slice(0, 10).map((b) => (
-              <div key={b.id} className="w-[40%] shrink-0 sm:w-[28%] lg:w-auto"><BrandTile brand={b} /></div>
+              <div key={b.id} className="w-[42%] shrink-0 sm:w-[28%] lg:w-auto"><BrandTile brand={b} photo={b.image ?? cards.find((c) => c.brandId === b.id && c.inStock && c.images[0])?.images[0]?.url} /></div>
             ))}
           </div>
         </section>
@@ -159,13 +211,17 @@ export default async function Home() {
       {/* Ranges launching next with nothing listed yet (ticked "Show as Coming soon" in admin). */}
       <ComingSoonBand categories={launching.filter((c) => c.productCount === 0)} whatsappGroupUrl={settings.whatsappGroupUrl} />
 
-
-
-
-
-
-
-      <ProductRail title="Bestsellers" href="/shop" products={bestsellers} wished={wished} />
+      {moreBest.length >= 4 && <ProductRail title="Bestsellers" href="/shop" products={bestsellers} wished={wished} />}
+      <section aria-label="Family pack" className="container-x pt-8 sm:pt-12">
+        <Link href="/family-pack" className="group flex flex-wrap items-center justify-between gap-3 border border-ink bg-sand-soft px-4 py-4 sm:px-6 sm:py-5" data-testid="family-pack-cta">
+          <span>
+            <span className="eyebrow block text-madder">Whole family, one order</span>
+            <span className="font-display block text-2xl leading-tight sm:text-3xl">Build a family thermal pack</span>
+            <span className="mt-1 block text-sm text-ink-soft">Pick a thermal and size for each person, kids and adults. More pieces, more extra off.</span>
+          </span>
+          <span className="btn btn-primary">Start <ArrowRight size={16} aria-hidden /></span>
+        </Link>
+      </section>
 
       {sale && saleItems.length > 0 && (
         <section className="pt-12 sm:pt-16">
@@ -216,7 +272,6 @@ export default async function Home() {
         </section>
       )}
 
-
       {soon.length > 0 && (
         <section className="mt-12 bg-sand-soft pb-12 sm:mt-16 sm:pb-16">
           <ProductRail title="Launching soon" products={soon} wished={wished} />
@@ -226,24 +281,8 @@ export default async function Home() {
         </section>
       )}
 
-      {quotes.length > 0 && (
-        <section className="container-x pt-12 sm:pt-16">
-          <SectionTitle title="What buyers say" />
-          <div className="grid gap-3 md:grid-cols-3">
-            {quotes.map((r) => (
-              <figure key={r.id} className="bg-sand-soft p-5">
-                <div className="flex gap-0.5" aria-label={`${r.rating} out of 5 stars`}>{Array.from({ length: r.rating }).map((_, i) => <Star key={i} size={15} className="fill-ink" aria-hidden />)}</div>
-                <blockquote className="mt-3 text-[15px] leading-relaxed">{r.body}</blockquote>
-                <figcaption className="mt-3 text-xs font-bold tracking-[0.06em] uppercase">{r.name} · Verified buyer</figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
-      )}
-
       <ShopWithConfidence settings={settings} brands={partners.map((b) => b.name)} />
       <WhatsAppGroupBand url={settings.whatsappGroupUrl} />
-      <div className="pt-12 sm:pt-16"><TrustStrip settings={settings} /></div>
     </>
   );
 }

@@ -67,7 +67,7 @@ export function SizeGuideButton({ tables, note, charts, selected, name }: { tabl
               {selected && <p className="text-sm">Your pick, <b>{selected}</b>, is highlighted.</p>}
               {tables.length > 0 && <SizeTables tables={tables} highlight={selected} />}
               {note && <p className="text-sm text-ink-soft">{note}</p>}
-              <p className="rounded-sm bg-sand-soft p-3 text-sm"><b>Between sizes?</b> Thermals fit close to the body. Go one size up for kids who are growing fast or if you prefer a looser fit.</p>
+              <p className="rounded-sm bg-sand-soft p-3 text-sm"><b>Between sizes?</b> Close-fitting wear like thermals and leggings sits snug on the body. Go one size up for kids who are growing fast or if you prefer a looser fit.</p>
               {charts.map((c) => (
                 <div key={c.url}>
                   <p className="mb-1 text-xs font-semibold text-ink-soft">From the brand</p>

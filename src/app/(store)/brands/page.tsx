@@ -6,7 +6,7 @@ import { getActiveBrands } from "@/lib/catalog";
 
 export async function generateMetadata(): Promise<Metadata> {
   const names = (await getActiveBrands()).filter((b) => !b.isHouse).map((b) => b.name);
-  return { title: "Shop by brand", description: `Thermals from the brands you already trust (${brandPhrase(names)}), 100% original, below MRP.`, alternates: { canonical: "/brands" } };
+  return { title: "Shop by brand", description: `Clothing from the brands you already trust (${brandPhrase(names)}), 100% original, below MRP.`, alternates: { canonical: "/brands" } };
 }
 
 export default async function Brands() {

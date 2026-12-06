@@ -1,8 +1,8 @@
 "use client";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, Boxes, Tags, ExternalLink, FolderTree, History, LayoutDashboard, LogOut, Menu, MessageSquareHeart, Package, Percent, Settings, ShoppingCart, Users, X, BarChart3 } from "lucide-react";
+import { Bell, Boxes, Tags, ExternalLink, FolderTree, History, LayoutDashboard, Loader2, LogOut, Menu, MessageSquareHeart, Package, Percent, Settings, ShoppingCart, Users, X, BarChart3 } from "lucide-react";
 import { adminLogout } from "@/app/admin/actions";
 import { Logo } from "../brand-logo";
 
@@ -23,15 +23,22 @@ const LINKS = [
 ];
 type Badges = Record<string, number>;
 
-function Links({ badges, pathname }: { badges: Badges; pathname: string }) {
+/** A spinner on the tapped link while its page loads, so a tap never looks ignored. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return pending ? <Loader2 size={15} className="animate-spin" aria-label="Opening" /> : null;
+}
+
+function Links({ badges, pathname, onPick }: { badges: Badges; pathname: string; onPick?: (e: React.MouseEvent) => void }) {
   return (
     <nav className="flex flex-col gap-0.5 p-2" aria-label="Admin">
       {LINKS.map((l) => {
         const on = l.href === "/admin" ? pathname === "/admin" : pathname.startsWith(l.href);
         const n = l.badge ? badges[l.badge] : 0;
         return (
-          <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined} className={`flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm font-semibold ${on ? "bg-sand text-ink" : "text-white/80 hover:bg-white/10"}`}>
+          <Link key={l.href} href={l.href} onClick={onPick} aria-current={on ? "page" : undefined} className={`flex items-center gap-2.5 rounded-sm px-3 py-2 text-sm font-semibold ${on ? "bg-sand text-ink" : "text-white/80 hover:bg-white/10"}`}>
             <l.icon size={17} aria-hidden /> <span className="flex-1">{l.label}</span>
+            <Pending />
             {n > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-madder px-1.5 text-[11px] font-medium text-white">{n}</span>}
           </Link>
         );
@@ -43,7 +50,14 @@ function Links({ badges, pathname }: { badges: Badges; pathname: string }) {
 export function AdminNav({ name, badges }: { name: string; badges: Badges }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [pathname]);
+  // From a tap on a page link until that page arrives: a bar across the top, so the tap is seen to work.
+  const [going, setGoing] = useState<string | null>(null);
+  useEffect(() => { setOpen(false); setGoing(null); }, [pathname]);
+  const pick = (e: React.MouseEvent) => {
+    const href = (e.target as HTMLElement).closest("a")?.getAttribute("href");
+    setOpen(false);
+    if (href && href !== pathname) setGoing(href);
+  };
   const foot = (
     <div className="mt-auto space-y-1 border-t border-white/15 p-3 text-sm">
       <p className="truncate px-1 text-white/60">{name}</p>
@@ -53,9 +67,14 @@ export function AdminNav({ name, badges }: { name: string; badges: Badges }) {
   );
   return (
     <>
+      {going && (
+        <div className="fixed inset-x-0 top-0 z-[60] h-1.5 overflow-hidden bg-madder/20 no-print" role="status" aria-label="Opening page" data-testid="admin-nav-loading">
+          <div className="h-full w-1/3 animate-[navload_1s_ease-in-out_infinite] bg-madder" />
+        </div>
+      )}
       <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col overflow-y-auto bg-wine lg:flex no-print">
         <Link href="/admin" aria-label="WonderVastra admin" className="px-5 py-4"><Logo onDark size="sm" /></Link>
-        <Links badges={badges} pathname={pathname} />
+        <Links badges={badges} pathname={pathname} onPick={pick} />
         {foot}
       </aside>
       <header className="sticky top-0 z-30 flex items-center gap-3 bg-wine px-3 py-2 lg:hidden no-print">
@@ -70,7 +89,8 @@ export function AdminNav({ name, badges }: { name: string; badges: Badges }) {
               <Logo onDark size="sm" />
               <button aria-label="Close menu" className="grid size-10 place-items-center text-white" onClick={() => setOpen(false)}><X /></button>
             </div>
-            <Links badges={badges} pathname={pathname} />
+            {/* Close the menu as soon as a page is tapped; the page shows "Opening…" while it loads. */}
+            <Links badges={badges} pathname={pathname} onPick={pick} />
             {foot}
           </aside>
         </div>

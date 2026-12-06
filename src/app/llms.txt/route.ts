@@ -7,6 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { siteUrl } from "@/lib/utils";
 import { business } from "@/lib/business";
 import { GUIDES, guideProducts, rupees } from "@/lib/guides";
+import { priceLine } from "@/lib/product-facts";
 
 export const dynamic = "force-dynamic";
 
@@ -25,12 +26,12 @@ export async function GET() {
   const line = (p: (typeof products)[number]) => {
     const card = cards.find((c) => c.id === p.id);
     const inStock = p.choices.some((c) => c.stock > 0);
-    const mrpSet = p.choices.filter((c) => c.isSet && c.stock > 0).sort((a, b) => a.price - b.price)[0];
     return [
       `### [${p.fullName}](${base}/p/${p.slug})`,
       p.description ? p.description.split(/\n/)[0] : "",
       `- Buy as: ${p.picks.join(", ")}${p.minPieces > 1 ? ` (sold in ${p.minPieces}s: mix any sizes and pieces)` : ""}`,
-      `- Price: ${p.setFrom ? `set (top + bottom) from ${rupees(p.setFrom)}${mrpSet && mrpSet.mrp > mrpSet.price ? ` (MRP ${rupees(mrpSet.mrp)})` : ""}, ` : ""}single piece from ${rupees(p.pieceFrom)}${card?.discountPct ? `; up to ${card.discountPct}% below MRP` : ""}`,
+      // Same wording as the product page: sets, ready-made packs and make-your-own packs aren't "single pieces".
+      `- Price: ${priceLine(p)}${card?.discountPct ? `; up to ${card.discountPct}% below MRP` : ""}`,
       `- Sizes: ${p.sizes.join(", ")}`,
       ...(p.material ? [`- Fabric: ${p.material}`] : []),
       ...(p.features.length ? [`- Features: ${p.features.slice(0, 7).join("; ")}`] : []),
@@ -43,7 +44,7 @@ export async function GET() {
   const out = [
     `# ${s.storeName}`,
     "",
-    `> ${s.storeName} (${base}) is an online store in Delhi NCR, India, selling 100% original branded thermal wear (thermal warmers, also called inners or bodywarmers): ${rangeLine(liveRanges(cats))}${brandNames.length ? `, from ${brandPhrase(brandNames)}` : ""}. Delivery is free on every order across ${areaPhrase(s)}.`,
+    `> ${s.storeName} (${base}) is an online store in Delhi NCR, India, selling 100% original branded clothing: ${rangeLine(liveRanges(cats))}${brandNames.length ? `, from ${brandPhrase(brandNames)}` : ""}. Delivery is free on every order across ${areaPhrase(s)}.`,
     "",
     `${s.storeName} is an independent retailer run by ${business(s).name}${business(s).address ? ` in ${business(s).address}` : ""}. It buys stock directly from the brands and is not owned by or part of them. Every price is below the brand's MRP.`,
     "",

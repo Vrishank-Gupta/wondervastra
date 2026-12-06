@@ -46,7 +46,7 @@ export function OrderActions({ token, canCancel, feedbackType }: { token: string
   );
 }
 
-function Stars({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
+export function Stars({ value, onChange, label }: { value: number; onChange: (n: number) => void; label: string }) {
   return (
     <div className="flex gap-1" role="radiogroup" aria-label={label}>
       {[1, 2, 3, 4, 5].map((n) => (

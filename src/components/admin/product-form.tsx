@@ -7,7 +7,11 @@ import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Circle, Loader2, Plu
 import { saveProduct } from "@/app/admin/actions";
 import { COLOURS, SIZE_SETS, TYPICAL_HEIGHTS, autoShortDescription, colourHex, presetFor, type SizeSet } from "@/lib/listing-presets";
 import { Panel } from "./ui";
+import type { FormCategory } from "@/lib/catalog";
+import { comboName, parseCombo, swatchFor } from "@/lib/combos";
 import { isBottom, isTop, pieceChoices, splitPiece } from "@/lib/sets";
+import { withBrand } from "@/lib/utils";
+import { whoSet } from "@/lib/ranges";
 
 type Variant = { id?: string; sku: string; option1: string; option2: string; colorHex: string; price: string; mrp?: string; minPrice?: string; stock: string; active: boolean };
 export type ProductFormData = {
@@ -19,6 +23,8 @@ export type ProductFormData = {
   images: { url: string; alt: string; forOption?: string | null }[]; variants: Variant[];
   /** Height in cm per size, e.g. { "4–6 Y": "104–116" }. */
   sizeHeights: Record<string, string>;
+  /** Make-your-own packs: pieces and pack price (₹), as typed. */
+  packs?: { pieces: string; price: string }[];
 };
 const paise = (s: string) => Math.round(Number(s) * 100);
 const optInt = (s: string) => (s.trim() ? Math.floor(Number(s)) : null);
@@ -36,6 +42,9 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint?: stri
   );
 }
 /** A tappable choice. Big enough for a thumb, clearly on or off. */
+/** Ready-made pack sizes offered as taps when a listing's option is named "Pack". */
+const PACK_CHOICES = ["Pack of 2", "Pack of 3", "Pack of 4", "Pack of 5", "Pack of 6", "Pack of 10"];
+
 function Chip({ on, onClick, children, label, swatch }: { on: boolean; onClick: () => void; children: React.ReactNode; label?: string; swatch?: string }) {
   return (
     <button type="button" aria-pressed={on} aria-label={label} onClick={onClick}
@@ -58,7 +67,7 @@ function Step({ n, title, hint, children }: { n: number; title: string; hint?: s
   );
 }
 
-export function ProductForm({ initial, categories, brands, startCategory }: { initial: ProductFormData; categories: { id: string; name: string }[]; brands: { id: string; name: string; isHouse: boolean }[]; /** New listing opened from a category's "Add a listing": pick it, with its sizes and fabric defaults. */ startCategory?: string }) {
+export function ProductForm({ initial, categories, brands, startCategory }: { initial: ProductFormData; categories: FormCategory[]; brands: { id: string; name: string; isHouse: boolean }[]; /** New listing opened from a category's "Add a listing": pick it, with its sizes and fabric defaults. */ startCategory?: string }) {
   const router = useRouter();
   const [f, setF] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -73,7 +82,8 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
   const live = initial.variants.filter((v) => v.active).length ? initial.variants.filter((v) => v.active) : initial.variants;
   const [sizes, setSizes] = useState<string[]>(() => uniq(live.map((v) => v.option1)).filter((s) => s !== FREE));
   const [colours, setColours] = useState<{ name: string; hex: string }[]>(() =>
-    uniq(live.map((v) => v.option2)).filter((c) => c !== PLAIN).map((c) => ({ name: c, hex: live.find((v) => v.option2 === c)?.colorHex || colourHex(c) })));
+    // Packs ("Pack of 4") have no colour, so no swatch is guessed for them.
+    uniq(live.map((v) => v.option2)).filter((c) => c !== PLAIN).map((c) => ({ name: c, hex: live.find((v) => v.option2 === c)?.colorHex || (/^packs?$/i.test(initial.option2Label.trim()) ? "" : colourHex(c)) })));
   const [stock, setStock] = useState<Record<string, string>>(() => Object.fromEntries(initial.variants.map((v) => [key(v.option1, v.option2), v.active ? v.stock : "0"])));
   const [meta, setMeta] = useState<Record<string, { id?: string; sku: string; price: string; mrp: string; minPrice: string }>>(() => Object.fromEntries(initial.variants.map((v) => [key(v.option1, v.option2), { id: v.id, sku: v.sku, price: v.price, mrp: v.mrp ?? "", minPrice: v.minPrice ?? "" }])));
   const [customSize, setCustomSize] = useState("");
@@ -84,13 +94,16 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
   const heightOf = (s: string) => heights[s] ?? (initial.id ? "" : TYPICAL_HEIGHTS[s] ?? "");
 
   const category = categories.find((c) => c.id === f.categoryId);
-  const preset = useMemo(() => presetFor(category?.name ?? ""), [category?.name]);
+  const parentCat = categories.find((c) => c.id === category?.parentId);
+  const preset = useMemo(() => presetFor(`${parentCat?.name ?? ""} ${category?.name ?? ""}`), [category?.name, parentCat?.name]);
   const tags = tagList(f.tags);
   const audiences = preset.audiences ?? [];
   const chosenAudience = audiences.filter((a) => tags.includes(a.tag));
   // Size chips on offer: the set(s) that fit this category and audience, plus anything already chosen.
   const sizeSets: SizeSet[] = chosenAudience.length ? uniq(chosenAudience.map((a) => a.sizes)) as SizeSet[] : preset.audiences ? ["kids"] : [preset.sizes];
-  const sizeChoices = uniq([...sizeSets.flatMap((s) => [...SIZE_SETS[s]]), ...sizes]).filter((s) => s !== FREE);
+  // The category's own size list when it has one (set in Categories), else sizes that fit its kind.
+  const sizeChoices = uniq([...(category?.sizes.length ? category.sizes : sizeSets.flatMap((s) => [...SIZE_SETS[s]])), ...sizes]).filter((s) => s !== FREE);
+  const forKids = preset.kind === "kids" || whoSet(category?.audience).includes("kids");
   const colourChoices = [...COLOURS, ...colours.filter((c) => !COLOURS.some((k) => k.name === c.name))];
 
   const S = sizes.length ? sizes : [FREE];
@@ -102,14 +115,36 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
   const effectivePrice = Number(f.price) > 0 ? f.price : allPriced ? String(Math.min(...sizePrices)) : "";
   const totalStock = C.reduce((a, c) => a + S.reduce((b, s) => b + Number(stock[key(s, c)] || 0), 0), 0);
 
+  // Adding the first real sizes to a Free-size listing: each new size starts with the Free-size price and MRP.
+  const hadFree = useRef(initial.variants.some((v) => v.option1 === FREE));
+  useEffect(() => {
+    if (!hadFree.current || !sizes.length) return;
+    setMeta((m) => {
+      const next = { ...m };
+      for (const c of C) for (const sz of sizes) {
+        const from = m[key(FREE, c)], cur = next[key(sz, c)];
+        if (from && !cur?.price && !cur?.mrp) next[key(sz, c)] = { ...(cur ?? { sku: "", minPrice: "" }), id: cur?.id, sku: cur?.sku ?? "", price: from.price, mrp: from.mrp, minPrice: cur?.minPrice ?? "" };
+      }
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sizes.join("|")]);
+  // Free-size stock that would come off sale once real sizes are listed.
+  const freeStockLeft = sizes.length ? initial.variants.filter((v) => v.option1 === FREE && v.active).reduce((a, v) => a + Number(v.stock || 0), 0) : 0;
+
   function chooseCategory(id: string) {
-    const p = presetFor(categories.find((c) => c.id === id)?.name ?? "");
+    const cat = categories.find((c) => c.id === id);
+    const parentName = categories.find((c) => c.id === cat?.parentId)?.name ?? "";
+    const p = presetFor(`${parentName} ${cat?.name ?? ""}`);
     setF((x) => ({
       ...x, categoryId: id,
       material: x.material || p.material, care: x.care || p.care, hsnCode: x.hsnCode || p.hsn,
       tags: uniq([...tagList(x.tags), ...p.tags]).join(", "),
     }));
-    if (!sizes.length && !p.audiences) setSizes([...SIZE_SETS[p.sizes]].filter((s) => s !== FREE));
+    // A category with its own size list starts the listing with all of them; untick any you don't have.
+    // Only on a new listing: on a saved Free-size listing this would quietly replace its stocked Free-size options.
+    if (!initial.id && !sizes.length && cat?.sizes.length) setSizes(cat.sizes.filter((s) => s !== FREE));
+    else if (!initial.id && !sizes.length && !p.audiences) setSizes([...SIZE_SETS[p.sizes]].filter((s) => s !== FREE));
     // A new thermal listing starts as pieces: Top and Bottom, with the set offered automatically.
     if (p.pieces && !initial.id && !colours.length) {
       setF((x) => ({ ...x, option2Label: "Piece" }));
@@ -132,10 +167,18 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
   const toggleSize = (s: string) => setSizes((xs) => (xs.includes(s) ? xs.filter((x) => x !== s) : sizeChoices.filter((c) => c === s || xs.includes(c)).concat(xs.filter((x) => !sizeChoices.includes(x)))));
   const toggleColour = (c: { name: string; hex: string }) => setColours((xs) => (xs.some((x) => x.name === c.name) ? xs.filter((x) => x.name !== c.name) : [...xs, c]));
   function addCustomSize() { const s = customSize.trim(); if (s && !sizes.includes(s)) setSizes([...sizes, s]); setCustomSize(""); }
-  function addCustomColour() { const c = customColour.trim(); if (c && !colours.some((x) => x.name.toLowerCase() === c.toLowerCase())) setColours([...colours, { name: c, hex: colourHex(c) }]); setCustomColour(""); }
+  function addCustomColour() {
+    let c = customColour.trim();
+    const packs = /^packs?$/i.test(f.option2Label.trim());
+    if (packs && /^\d+$/.test(c)) c = `Pack of ${c}`; // "12" → "Pack of 12"
+    if (c && !colours.some((x) => x.name.toLowerCase() === c.toLowerCase())) setColours([...colours, { name: c, hex: packs ? "" : colourHex(c) }]);
+    setCustomColour("");
+  }
   // Thermals sell pieces (Top / Bottom), each in the colour in stock: "Top (Black)". Renaming a piece or
   // changing its colour keeps its stock, prices, SKU and identity, so nothing is lost or duplicated.
   const pieceMode = colours.some((c) => isTop(c.name) || isBottom(c.name)) || /piece/i.test(f.option2Label);
+  // Ready-made packs ("Pack of 2", "Pack of 4"): the option is named Pack, its choices are pack sizes, and they carry no colour.
+  const packOptions = !pieceMode && /^packs?$/i.test(f.option2Label.trim());
   const compose = (base: string, colour: string | null) => (colour?.trim() ? `${base.trim()} (${colour.trim()})` : base.trim());
   const colourNames = uniq([...COLOURS.map((k) => k.name), ...colours.map((c) => splitPiece(c.name).colour ?? "").filter(Boolean)]);
   function renameOption(from: string, to: { name: string; hex: string }) {
@@ -196,6 +239,33 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
     setColours((xs) => [...xs, ...add.filter((n) => !plain.some((c) => compose(c.name, colour) === n)).map((name) => ({ name, hex }))]);
     setNewColour("");
   }
+  // How customers buy it: one at a time (colours, ready-made combos), a pack they make, or thermal pieces.
+  const [buildMode, setBuildMode] = useState(Boolean(initial.packs?.length));
+  const [packs, setPacks] = useState<{ pieces: string; price: string }[]>(initial.packs?.length ? initial.packs : []);
+  const [singlesToo, setSinglesToo] = useState(Number(initial.minPieces || 1) <= 1 && Boolean(initial.packs?.length));
+  const sellMode: "single" | "pack" | "pieces" = pieceMode ? "pieces" : buildMode ? "pack" : "single";
+  const onePiece = Number(effectivePrice) || 0;
+  function chooseMode(m: "single" | "pack" | "pieces") {
+    if (m === sellMode) return;
+    if (pieceMode && colours.length) { setMsg({ ok: false, text: "Remove the pieces in step 4 first (bin icon), then choose how to sell it." }); return; }
+    if (m === "pieces") { setBuildMode(false); sellAsPieces(); return; }
+    if (pieceMode) sellByColour();
+    // Leaving packs: the "fewest pieces" came from the smallest pack, so it goes too (or one piece couldn't be bought).
+    if (sellMode === "pack" && m !== "pack") set("minPieces", "");
+    setBuildMode(m === "pack");
+    if (m === "pack" && !packs.length) setPacks([{ pieces: "3", price: "" }]);
+  }
+  // Ready-made combos ("Pack of 2: White + Black"): colours tapped in order, sold as one option with its own price and stock.
+  const [combo, setCombo] = useState<string[]>([]);
+  const [comboOpen, setComboOpen] = useState(false);
+  function addCombo() {
+    if (combo.length < 2) { setMsg({ ok: false, text: "Tap at least 2 colours for the combo." }); return; }
+    const name = comboName(combo);
+    if (colours.some((c) => c.name.toLowerCase() === name.toLowerCase())) { setMsg({ ok: false, text: `${name} is already listed.` }); return; }
+    setColours((xs) => [...xs, { name, hex: colourHex(combo[0]) }]);
+    setCombo([]);
+  }
+
   // "Same for every size" boxes on each variant card.
   const [quick, setQuick] = useState<Record<string, { price: string; mrp: string; stock: string }>>({});
   function applyQuick(c: string) {
@@ -230,16 +300,21 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
     !f.name.trim() && "a name",
     !(Number(effectivePrice) > 0) && "a price",
     totalStock === 0 && !f.comingSoon && "stock",
+    sellMode === "pack" && !packs.some((k) => Number(k.pieces) >= 2 && Number(k.price) > 0) && "a pack price",
+    sellMode === "pack" && colours.length === 0 && "colours to pick from",
   ].filter(Boolean) as string[];
 
   async function submit(status?: ProductFormData["status"]) {
     if (status === "active" && missing.length) return setMsg({ ok: false, text: `To publish, add ${missing.join(", ").replace(/, ([^,]*)$/, " and $1")}.` });
     const badHeight = S.find((sz) => heightOf(sz).trim() && !/^\d{2,3}(\s*[-–]\s*\d{2,3})?$/.test(heightOf(sz).trim()));
     if (badHeight) { document.querySelector<HTMLInputElement>(`[aria-label="Height for ${badHeight} (cm)"]`)?.focus(); return setMsg({ ok: false, text: `The height for ${badHeight} should be a number in cm, like 104 or 104–116.` }); }
+    const packRows = sellMode === "pack" ? packs.filter((k) => k.pieces.trim() || k.price.trim()) : [];
+    const badPack = packRows.find((k) => !(Number(k.pieces) >= 2) || !(Number(k.price) > 0));
+    if (badPack) return setMsg({ ok: false, text: "Each pack needs how many pieces (2 or more) and its price." });
     setBusy(true); setMsg(null);
     const variants = C.flatMap((c) => S.map((s) => {
       const m = meta[key(s, c)];
-      return { id: m?.id, sku: m?.sku || null, option1: s, option2: c, colorHex: colours.find((x) => x.name === c)?.hex || null, price: m?.price ? paise(m.price) : null, mrp: m?.mrp ? paise(m.mrp) : null, minPrice: m?.minPrice ? paise(m.minPrice) : null, stock: Number(stock[key(s, c)] || 0), active: true };
+      return { id: m?.id, sku: m?.sku || null, option1: s, option2: c, colorHex: packOptions ? null : colours.find((x) => x.name === c)?.hex || null, price: m?.price ? paise(m.price) : null, mrp: m?.mrp ? paise(m.mrp) : null, minPrice: m?.minPrice ? paise(m.minPrice) : null, stock: Number(stock[key(s, c)] || 0), active: true };
     }));
     const r = await saveProduct({
       id: f.id, name: f.name, slug: f.slug || undefined,
@@ -248,7 +323,8 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
       price: paise(effectivePrice), compareAtPrice: f.compareAtPrice ? paise(f.compareAtPrice) : null, tags: tagList(f.tags), featured: f.featured,
       material: f.material || null, care: f.care || null, sizeGuide: f.sizeGuide || null, sizeChart: (f.sizeChart ?? []).map((t) => ({ title: t.title.trim(), columns: t.columns.map((c) => c.trim()), rows: t.rows.filter((r) => r.some((c) => c.trim())).map((r) => r.map((c) => c.trim())) })).filter((t) => t.rows.length), option1Label: f.option1Label, option2Label: f.option2Label,
       deliveryMode: f.deliveryMode, deliveryCharge: paise(f.deliveryCharge || "0"), codAllowed: f.codAllowed, returnable: f.returnable, forceOutOfStock: f.forceOutOfStock, comingSoon: f.comingSoon, launchNote: f.launchNote || null, showStockCount: f.showStockCount,
-      maxPerOrder: optInt(f.maxPerOrder), maxPerCustomer: optInt(f.maxPerCustomer), lowStockThreshold: Number(f.lowStockThreshold || 0), minPieces: Math.max(1, Number(f.minPieces || 1)), comboAbove: f.comboAbove ? paise(f.comboAbove) : null, hsnCode: f.hsnCode || null, seoTitle: f.seoTitle || null, seoDescription: f.seoDescription || null,
+      maxPerOrder: optInt(f.maxPerOrder), maxPerCustomer: optInt(f.maxPerCustomer), lowStockThreshold: Number(f.lowStockThreshold || 0), minPieces: packRows.length ? (singlesToo ? 1 : Math.min(...packRows.map((k) => Number(k.pieces)))) : Math.max(1, Number(f.minPieces || 1)),
+      packs: packRows.map((k) => ({ pieces: Math.floor(Number(k.pieces)), price: paise(k.price) })), comboAbove: f.comboAbove ? paise(f.comboAbove) : null, hsnCode: f.hsnCode || null, seoTitle: f.seoTitle || null, seoDescription: f.seoDescription || null,
       images: f.images, variants,
       sizeHeights: Object.fromEntries(S.map((s) => [s, heightOf(s).trim()]).filter(([, h]) => h)),
     });
@@ -317,7 +393,19 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
         <Step n={2} title="What is it?">
           <fieldset>
             <legend className="label">Category</legend>
-            <div className="flex flex-wrap gap-2">{categories.map((c) => <Chip key={c.id} on={f.categoryId === c.id} onClick={() => chooseCategory(c.id)}>{c.name}</Chip>)}</div>
+            {/* Main categories, each with its sub-categories under it. A listing can sit in either. */}
+            <div className="space-y-2" data-testid="category-chips">
+              {categories.filter((c) => !c.parentId).map((m) => {
+                const subs = categories.filter((c) => c.parentId === m.id);
+                return (
+                  <div key={m.id} className="flex flex-wrap items-center gap-2">
+                    <Chip on={f.categoryId === m.id} onClick={() => chooseCategory(m.id)}>{m.name}</Chip>
+                    {subs.length > 0 && <span className="text-ink-soft" aria-hidden>›</span>}
+                    {subs.map((c) => <Chip key={c.id} on={f.categoryId === c.id} label={`${m.name}: ${c.name}`} onClick={() => chooseCategory(c.id)}>{c.name}</Chip>)}
+                  </div>
+                );
+              })}
+            </div>
           </fieldset>
           {audiences.length > 0 && (
             <fieldset className="mt-4">
@@ -340,11 +428,11 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
                 {preset.names.map((n) => <button key={n} type="button" onClick={() => set("name", n)} className="rounded-full bg-sand-soft px-2.5 py-1 font-medium hover:bg-sand">{n}</button>)}
               </div>
             )}
-            {brandName && f.name && <p className="mt-1 text-xs text-ink-soft">Shown in the store as <b>{brandName} {f.name}</b></p>}
+            {brandName && f.name && <p className="mt-1 text-xs text-ink-soft">Shown in the store as <b>{withBrand(f.name, brandName)}</b></p>}
           </div>
         </Step>
 
-        <Step n={3} title="Usual price" hint="Fills every size for you. You can change any size, and set stock, in step 5.">
+        <Step n={3} title={sellMode === "pack" ? "Price of one piece" : "Usual price"} hint={sellMode === "pack" ? "Used when someone buys more pieces than a pack. You set the pack prices in step 4." : "Fills every size for you. You can change any size, and set stock, in step 5."}>
           <div className="grid grid-cols-2 gap-3">
             <div><label className="label" htmlFor="price">Selling price ₹ <span className="font-normal text-ink-soft">(usual)</span></label><input id="price" className="input" type="number" inputMode="decimal" min="1" step="0.01" required={!allPriced} value={f.price} onChange={(e) => set("price", e.target.value)} /></div>
             <div><label className="label" htmlFor="mrp">MRP ₹ <span className="font-normal text-ink-soft">(printed on tag)</span></label><input id="mrp" className="input" type="number" inputMode="decimal" min="1" step="0.01" value={f.compareAtPrice} onChange={(e) => set("compareAtPrice", e.target.value)} /></div>
@@ -360,9 +448,54 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
           {f.deliveryMode === "flat" && <div className="mt-2"><label className="label" htmlFor="dc">Delivery charge ₹</label><input id="dc" className="input" type="number" inputMode="numeric" min="0" step="1" required value={f.deliveryCharge} onChange={(e) => set("deliveryCharge", e.target.value)} /></div>}
         </Step>
 
-        <Step n={4} title={pieceMode ? "Sizes & pieces" : "Sizes & colours"} hint={pieceMode ? "Tap the sizes you have, then list the pieces with the colour in stock." : "Tap everything you have. Leave colours empty if there's only one."}>
+        <Step n={4} title={pieceMode ? "Sizes & pieces" : sellMode === "pack" ? "Packs, sizes & colours" : packOptions ? "Sizes & packs" : "Sizes & colours"} hint={pieceMode ? "Tap the sizes you have, then list the pieces with the colour in stock." : sellMode === "pack" ? "Set your pack prices, tap the sizes you have, then the colours customers choose from." : packOptions ? "Tap the sizes you have, then the packs you sell. Each pack gets its own price and stock in step 5." : "Tap everything you have. Leave colours empty if there's only one."}>
+          <fieldset className="mb-4" data-testid="sell-mode">
+            <legend className="label">How do customers buy it?</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {([
+                ["single", "One at a time", "Each colour (or ready-made combo, like White + Black) has its own price."],
+                ["pack", "Customer makes a pack", "They pick 3 or 5 pieces, then a colour for each. You set the pack price."],
+                ["pieces", "Thermal pieces", "Top, Bottom and a Set (top + bottom), worked out for you."],
+              ] as const).map(([m, title, text]) => (
+                <button key={m} type="button" aria-pressed={sellMode === m} onClick={() => chooseMode(m)}
+                  className={`rounded-sm border p-3 text-left ${sellMode === m ? "border-ink bg-ink text-white" : "border-line bg-white hover:border-ink"}`}>
+                  <b className="flex items-center gap-1.5 text-sm">{sellMode === m && <Check size={14} aria-hidden />}{title}</b>
+                  <span className={`mt-0.5 block text-xs ${sellMode === m ? "text-white/80" : "text-ink-soft"}`}>{text}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {sellMode === "pack" && (
+            <fieldset className="mb-4 rounded-sm border border-ink/30 bg-sand-soft p-3" data-testid="pack-editor">
+              <legend className="px-1 text-sm font-semibold">Pack sizes and prices</legend>
+              <div className="space-y-2">
+                {packs.map((k, i) => {
+                  const n = Number(k.pieces), pr = Number(k.price);
+                  const each = n >= 2 && pr > 0 ? Math.round(pr / n) : 0;
+                  const save = onePiece && n >= 2 && pr > 0 ? Math.round(onePiece * n - pr) : 0;
+                  return (
+                    <div key={i} className="flex flex-wrap items-end gap-2">
+                      <label className="block"><span className="block text-xs text-ink-soft">Pieces in the pack</span>
+                        <input aria-label={`Pieces in pack ${i + 1}`} className="input w-24 py-2 text-center" type="number" inputMode="numeric" min="2" max="24" value={k.pieces} onChange={(e) => setPacks((xs) => xs.map((x, j) => (j === i ? { ...x, pieces: e.target.value } : x)))} /></label>
+                      <label className="block"><span className="block text-xs text-ink-soft">Pack price ₹</span>
+                        <input aria-label={`Price of pack ${i + 1}`} className="input w-28 py-2 text-center" type="number" inputMode="decimal" min="1" step="0.01" value={k.price} onChange={(e) => setPacks((xs) => xs.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} /></label>
+                      <span className="pb-2 text-xs">
+                        {each > 0 && <>₹{each} a piece</>}
+                        {save > 0 ? <b className="ml-1 text-pine">saves ₹{save} on {n} single pieces</b> : save < 0 || (each > 0 && onePiece && each >= onePiece) ? <b className="ml-1 text-clay">not cheaper than single pieces (₹{onePiece} each)</b> : null}
+                      </span>
+                      {packs.length > 1 && <button type="button" aria-label={`Remove pack ${i + 1}`} className="grid size-10 place-items-center text-ink-soft hover:text-clay" onClick={() => setPacks((xs) => xs.filter((_, j) => j !== i))}><Trash2 size={16} /></button>}
+                    </div>
+                  );
+                })}
+              </div>
+              {packs.length < 6 && <button type="button" className="btn btn-white btn-sm mt-2" onClick={() => setPacks((xs) => [...xs, { pieces: String(Math.max(2, ...xs.map((x) => Number(x.pieces) || 0)) + 2), price: "" }])}><Plus size={14} aria-hidden /> Another pack size</button>}
+              <div className="mt-2"><Toggle label="Customers can also buy single pieces" hint={singlesToo ? `At the single-piece price (step 3). Packs are cheaper.` : "Off: they must take at least the smallest pack."} checked={singlesToo} onChange={setSinglesToo} /></div>
+              <p className="mt-1 text-xs text-ink-soft">On the listing, customers pick a pack, a size, then a colour for each piece. Any mix of sizes and colours in the cart gets the pack price.</p>
+            </fieldset>
+          )}
           <fieldset>
             <legend className="label">{f.option1Label}s</legend>
+            {freeStockLeft > 0 && <p className="mb-2 rounded-sm bg-clay-soft p-2.5 text-sm" role="alert" data-testid="free-size-warning"><b>{freeStockLeft} in stock as “Free size” will come off sale when you save,</b> because this listing now has sizes. Put that stock into the sizes in step 5 (the prices are copied over for you).</p>}
             <div className="flex flex-wrap gap-2">
               {sizeChoices.map((s) => <Chip key={s} on={sizes.includes(s)} onClick={() => toggleSize(s)}>{s}</Chip>)}
               <span className="inline-flex items-center gap-1">
@@ -371,7 +504,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
               </span>
             </div>
           </fieldset>
-          {sizes.length > 0 && (preset.kind === "kids" || sizes.some((s) => heightOf(s))) && (
+          {sizes.length > 0 && (forKids || sizes.some((s) => heightOf(s))) && (
             <fieldset className="mt-4">
               <legend className="label">Child&apos;s height for each size (cm)</legend>
               <p className="mb-2 text-xs text-ink-soft">Shown under each size, so parents can pick by height as well as age. Use the brand&apos;s size chart, e.g. 104–116. Leave blank to show age only.</p>
@@ -426,23 +559,39 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
             </fieldset>
           ) : (
           <fieldset className="mt-4">
-              <div className={`mb-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border p-3 ${preset.pieces ? "border-ink bg-sand-soft" : "border-line"}`} data-testid="pieces-switch">
-                <span className="text-sm"><b className="block">Selling a top, a bottom and a set?</b><span className="text-ink-soft">For thermals and other two-piece wear. Customers choose Top, Bottom or Set (top + bottom).{colours.length > 0 ? " The colours you picked carry over, with their stock and prices." : ""}</span></span>
-                <button type="button" className="btn btn-ink btn-sm" onClick={sellAsPieces}>Sell as pieces: Top, Bottom &amp; Set</button>
-              </div>
-              <legend className="label">{f.option2Label}s</legend>
+              <legend className="label">{sellMode === "pack" ? "Colours customers pick from" : packOptions ? "Packs customers pick from" : `${f.option2Label}s`}</legend>
+              {packOptions && <p className="-mt-1 mb-2 text-xs text-ink-soft">Stock in step 5 is counted in packs: 10 means ten packs.</p>}
               <div className="flex flex-wrap gap-2">
-                {colourChoices.map((c) => <Chip key={c.name} swatch={c.hex} on={colours.some((x) => x.name === c.name)} onClick={() => toggleColour(c)}>{c.name}</Chip>)}
+                {packOptions && uniq([...PACK_CHOICES, ...colours.map((c) => c.name)]).map((n) => <Chip key={n} on={colours.some((x) => x.name === n)} onClick={() => toggleColour({ name: n, hex: "" })}>{n}</Chip>)}
+                {!packOptions && colourChoices.filter((c) => sellMode !== "pack" || !parseCombo(c.name)).map((c) => <Chip key={c.name} swatch={parseCombo(c.name) ? swatchFor(c.name) : c.hex} on={colours.some((x) => x.name === c.name)} onClick={() => toggleColour(c)}>{c.name}</Chip>)}
                 <span className="inline-flex items-center gap-1">
-                  <input aria-label="Other colour" className="input min-h-10 w-32 py-1.5 text-sm" placeholder="Other colour" value={customColour} onChange={(e) => setCustomColour(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomColour(); } }} />
+                  <input aria-label={packOptions ? "Other pack" : "Other colour"} className="input min-h-10 w-32 py-1.5 text-sm" placeholder={packOptions ? "e.g. Pack of 12" : "Other colour"} value={customColour} onChange={(e) => setCustomColour(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomColour(); } }} />
                   <button type="button" aria-label="Add colour" className="grid size-10 place-items-center rounded-full border border-line hover:border-ink" onClick={addCustomColour}><Plus size={16} /></button>
                 </span>
               </div>
+              {sellMode === "single" && !packOptions && !comboOpen && !colours.some((c) => parseCombo(c.name)) && (
+                <button type="button" className="btn btn-white btn-sm mt-3" onClick={() => setComboOpen(true)}><Plus size={14} aria-hidden /> Add a ready-made combo (e.g. 2 leggings: White + Black)</button>
+              )}
+              {sellMode === "single" && !packOptions && (comboOpen || colours.some((c) => parseCombo(c.name))) && (
+                <div className="mt-3 rounded-sm border border-dashed border-line p-3" data-testid="combo-builder">
+                  <p className="text-sm font-semibold">Ready-made combos <span className="font-normal text-ink-soft">(optional, e.g. 2 leggings: White + Black, sold together)</span></p>
+                  <p className="mt-0.5 text-xs text-ink-soft">Tap the colours in the combo, in order (tap a colour twice for 2 of it), then Add combo. It gets its own price and stock in step 5.</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {COLOURS.map((k) => <button key={k.name} type="button" aria-label={`Add ${k.name} to the combo`} onClick={() => setCombo((x) => (x.length < 6 ? [...x, k.name] : x))} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-3 text-xs hover:border-ink"><span className="size-3.5 rounded-full border border-black/15" style={{ background: k.hex }} aria-hidden />{k.name}</button>)}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-medium" aria-live="polite">{combo.length ? comboName(combo) : "No colours tapped yet"}</span>
+                    {combo.length > 0 && <button type="button" className="text-xs underline" onClick={() => setCombo([])}>Start again</button>}
+                    <button type="button" className="btn btn-ink btn-sm" disabled={combo.length < 2} onClick={addCombo}><Plus size={14} aria-hidden /> Add combo</button>
+                  </div>
+                  {colours.some((c) => parseCombo(c.name)) && <p className="mt-2 text-xs text-ink-soft">Combos listed: {colours.filter((c) => parseCombo(c.name)).map((c) => c.name).join(", ")}. Remove one by tapping it in the list above.</p>}
+                </div>
+              )}
             </fieldset>
           )}
         </Step>
 
-        <Step n={5} title={`Price, MRP and stock: ${totalStock} ${totalStock === 1 ? "piece" : "pieces"} in stock`} hint={C[0] === PLAIN ? "Fill the selling price, the MRP printed on the tag, and how many you have, for each size." : `One box for each ${pieceMode ? "piece" : f.option2Label.toLowerCase()}. In each, fill the selling price, the MRP printed on the tag, and how many you have, size by size.`}>
+        <Step n={5} title={`Price, MRP and stock: ${totalStock} ${/^packs?$/i.test(f.option2Label) ? (totalStock === 1 ? "pack" : "packs") : totalStock === 1 ? "piece" : "pieces"} in stock`} hint={C[0] === PLAIN ? "Fill the selling price, the MRP printed on the tag, and how many you have, for each size." : `One box for each ${pieceMode ? "piece" : f.option2Label.toLowerCase()}. In each, fill the selling price, the MRP printed on the tag, and how many you have, size by size.`}>
           <div className="mb-3 flex flex-wrap items-end gap-2 text-sm">
             <div><label className="label text-xs" htmlFor="fill">Same for all</label><input id="fill" className="input w-24 py-1.5" type="number" inputMode="numeric" min="0" placeholder="Stock" value={fillAll} onChange={(e) => setFillAll(e.target.value)} /></div>
             <button type="button" className="btn btn-white btn-sm" onClick={applyFillAll}>Fill all</button>
@@ -457,7 +606,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
               return (
                 <section key={c} className="rounded-sm border border-line" aria-label={c === PLAIN ? "Prices and stock" : `${c}: prices and stock`}>
                   <header className="flex items-center justify-between gap-2 border-b border-line bg-sand-soft px-3 py-2">
-                    <span className="flex items-center gap-2 font-semibold">{hex && <span className="size-4 rounded-full border border-black/15" style={{ background: hex }} aria-hidden />}{c === PLAIN ? f.name || "This listing" : c}</span>
+                    <span className="flex items-center gap-2 font-semibold">{hex && <span className="size-4 rounded-full border border-black/15" style={{ background: swatchFor(c, hex) }} aria-hidden />}{c === PLAIN ? f.name || "This listing" : c}</span>
                     <span className="text-xs text-ink-soft">{inStock} in stock</span>
                   </header>
                   {S.length > 1 && (

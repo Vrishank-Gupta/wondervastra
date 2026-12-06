@@ -1,3 +1,4 @@
+import { isComboItem } from "@/lib/combos";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -21,8 +22,9 @@ export default async function Invoice({ params }: { params: Promise<{ id: string
   const seller = s.legalName || s.storeName;
   const gst = Boolean(s.gstin);
   const b = gstBreakup({
-    items: items.map((i) => ({ name: i.name, hsnCode: i.hsnCode, unitPrice: i.unitPrice, qty: i.qty })),
-    discount: o.offerDiscount + o.couponDiscount, charges: o.shippingTotal + o.codFee,
+    items: items.map((i) => ({ name: i.name, hsnCode: i.hsnCode, unitPrice: i.unitPrice, qty: i.qty, packDiscount: i.packDiscount, combo: isComboItem(i) })),
+    // Pack savings sit on their own lines; only the cart-wide offer and coupon are shared out.
+    discount: o.offerDiscount + o.couponDiscount - items.reduce((a, i) => a + i.packDiscount, 0), charges: o.shippingTotal + o.codFee,
     sellerState: s.businessState, buyerState: o.state,
   });
   return (

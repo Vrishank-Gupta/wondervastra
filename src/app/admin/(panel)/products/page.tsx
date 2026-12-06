@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { and, asc, desc, eq, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { Plus } from "lucide-react";
 import { db, schema } from "@/db";
 import { ProductRowActions } from "@/components/admin/product-row-actions";
@@ -19,7 +19,11 @@ export default async function Products({ searchParams }: { searchParams: Promise
   // Archived listings stay out of the way unless asked for.
   if (sp.status && sp.status !== "all") conds.push(eq(p.status, sp.status as "draft"));
   else if (!sp.status) conds.push(ne(p.status, "archived"));
-  if (sp.category) conds.push(eq(p.categoryId, sp.category));
+  // A main category shows its sub-categories' listings too.
+  if (sp.category) {
+    const subs = (await db.select({ id: schema.categories.id }).from(schema.categories).where(eq(schema.categories.parentId, sp.category))).map((c) => c.id);
+    conds.push(subs.length ? inArray(p.categoryId, [sp.category, ...subs]) : eq(p.categoryId, sp.category));
+  }
   if (sp.brand) conds.push(eq(p.brandId, sp.brand));
   if (sp.q) conds.push(sql`lower(${p.name}) LIKE ${`%${sp.q.toLowerCase()}%`}`);
   const [rows, cats, brands, stock, imgs, alerts] = await Promise.all([

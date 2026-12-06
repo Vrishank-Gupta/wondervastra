@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 export type CartItem = { variantId: string; qty: number };
 type Attribution = { utmSource?: string; utmCampaign?: string };
@@ -39,8 +39,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  // The saved cart is loaded once (development runs start-up effects twice; loading twice would double it).
+  const loaded = useRef(false);
   useEffect(() => {
-    setItems(read<CartItem[]>("vv_cart", []));
+    if (loaded.current) return;
+    loaded.current = true;
+    // Load the saved cart, keeping anything added before it loaded: React replays a tap made while the
+    // page was still starting up (say "Order again" on a slow phone), and that must not be overwritten.
+    setItems((early) => {
+      const saved = read<CartItem[]>("vv_cart", []);
+      if (!early.length) return saved;
+      const merged = saved.map((s) => { const e = early.find((x) => x.variantId === s.variantId); return e ? { ...s, qty: s.qty + e.qty } : s; });
+      return [...merged, ...early.filter((e) => !saved.some((s) => s.variantId === e.variantId))];
+    });
     let c = read<string>("vv_coupon", "");
     let a = read<Attribution>("vv_attr", {});
     // Instagram/WhatsApp links carry ?utm_source=instagram and optionally ?coupon=CODE.

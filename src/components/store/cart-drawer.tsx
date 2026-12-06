@@ -76,6 +76,7 @@ export function CartDrawer() {
               {quote && (
                 <>
                   <div className="flex justify-between text-sm"><span>Subtotal</span><span className="font-medium">{money(quote.subtotal)}</span></div>
+                  {quote.packSaving > 0 && <div className="flex justify-between text-sm text-pine"><span>Pack price</span><span className="font-medium">−{money(quote.packSaving)}</span></div>}
                   {quote.offer && <div className="flex justify-between text-sm text-pine"><span>{quote.offer.name}</span><span className="font-medium">−{money(quote.offer.discount)}</span></div>}
                   {quote.coupon && quote.coupon.discount > 0 && <div className="flex justify-between text-sm text-pine"><span>Coupon {quote.coupon.code}</span><span className="font-medium">−{money(quote.coupon.discount)}</span></div>}
                   <div className="flex justify-between text-sm"><span>Delivery</span><span className="font-medium">{quote.shipping === 0 ? "FREE" : money(quote.shipping)}</span></div>

@@ -113,6 +113,27 @@
       "when": 1795624049843,
       "tag": "0015_image_for_option",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1795973228442,
+      "tag": "0016_customer_stories",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796521915222,
+      "tag": "0017_ranges_and_packs",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796523811331,
+      "tag": "0018_pack_share_per_line",
+      "breakpoints": true
     }
   ]
 }

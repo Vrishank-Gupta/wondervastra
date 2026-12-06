@@ -83,7 +83,9 @@ export async function createOrder(input: CheckoutInput) {
       name: input.name, email: input.email, phone: input.phone,
       line1: input.line1, line2: input.line2 ?? null, city: input.city, state: input.state, pincode: input.pincode,
       subtotal: quote.subtotal, mrpTotal: quote.mrpTotal,
-      offerName: quote.offer?.name ?? null, offerDiscount: quote.offer?.discount ?? 0,
+      // Make-your-own pack savings travel with the offer, so invoices, emails and refunds already include them.
+      offerName: [quote.packSaving > 0 ? "Pack price" : null, quote.offer?.name].filter(Boolean).join(" + ") || null,
+      offerDiscount: quote.packSaving + (quote.offer?.discount ?? 0),
       couponCode: quote.coupon?.code ?? null, couponDiscount: quote.coupon?.discount ?? 0,
       shippingTotal: quote.shipping, shippingNote: quote.shippingNote, codFee: quote.codFee, total: quote.total,
       paymentMethod: input.paymentMethod, paymentStatus: "pending",
@@ -95,6 +97,7 @@ export async function createOrder(input: CheckoutInput) {
     await tx.insert(orderItems).values(lines.map((l) => ({
       id: newId(), orderId: id, productId: l.productId, variantId: l.variantId, name: l.name, variantLabel: l.variantLabel,
       sku: l.sku, hsnCode: l.hsnCode, image: l.image, unitPrice: l.unitPrice, unitMrp: l.unitMrp, saleName: l.saleName, qty: l.qty,
+      packDiscount: quote.packShares[l.variantId] ?? 0,
     })));
     if (isCod) await addEvent(tx, id, "placed", "Order placed (cash on delivery)", { public: true, actor: input.name });
     else await addEvent(tx, id, "created", `Checkout started, stock held for ${HOLD_MINUTES} minutes`, { actor: input.name });

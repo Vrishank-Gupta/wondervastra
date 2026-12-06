@@ -1,3 +1,4 @@
+import { readyPackPieces } from "./combos";
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getLiveOffers, getLiveSales } from "./catalog";
@@ -156,6 +157,9 @@ export async function quoteCart(
       priceLines.push({
         key: v.id, productId: p.id, categoryId: p.categoryId, brandId: p.brandId, basePrice: v.price ?? p.price,
         compareAt: v.mrp ?? p.compareAtPrice, minPrice: v.minPrice, qty, deliveryMode: p.deliveryMode, deliveryCharge: p.deliveryCharge,
+        packs: p.packs?.length ? p.packs : null,
+        // Ready-made packs ("Pack of 4") are combos: already at a combo price, no further offers or coupons.
+        combo: readyPackPieces(v.option2) != null,
       });
     }
   }
@@ -172,7 +176,7 @@ export async function quoteCart(
     const pieces = own.reduce((a, l) => a + l.qty, 0);
     if (belowMinimum(p, pieces, cartValue, { pieces: cartPieces, offerPieces }) && !minimumIssue) {
       const name = withBrand(p.name, brandRows.find((b) => b.id === p.brandId)?.name);
-      minimumIssue = `${name} is sold in ${p.minPieces}s: add ${p.minPieces - pieces} more (any size, top or trouser)${offerPieces ? `, or make it ${offerPieces} pieces in your cart${offerPct ? ` for ${offerPct}% off` : ""}` : p.comboAbove ? `, or shop for over ₹${Math.round(p.comboAbove / 100).toLocaleString("en-IN")} in all` : ""}.`;
+      minimumIssue = `${name} is sold in ${p.minPieces}s: add ${p.minPieces - pieces} more (${p.packs?.length ? "any size or colour" : "any size or piece"})${offerPieces ? `, or make it ${offerPieces} pieces in your cart${offerPct ? ` for ${offerPct}% off` : ""}` : p.comboAbove ? `, or shop for over ₹${Math.round(p.comboAbove / 100).toLocaleString("en-IN")} in all` : ""}.`;
       for (const l of own) { const m = meta.get(l.key); if (m && !m.issue) m.issue = `Add ${p.minPieces - pieces} more to buy this`; }
     }
   }
@@ -200,7 +204,8 @@ export async function quoteCart(
   let codReason: string | null = null;
   if (!s.codEnabled) codReason = "Cash on delivery isn't available right now.";
   else if (views.some((v) => v.qty > 0 && !v.codAllowed)) codReason = "An item in your cart is prepaid only.";
-  else if (s.codMaxOrder && quote.subtotal > s.codMaxOrder) codReason = "Cash on delivery isn't available for orders this large.";
+  // The limit is on what the buyer pays for the goods: after pack prices (quote.subtotal is before them).
+  else if (s.codMaxOrder && quote.subtotal - (quote.packSaving ?? 0) > s.codMaxOrder) codReason = "Cash on delivery isn't available for orders this large.";
 
   return { ...quote, views, codAvailable: !codReason, codReason, blockingIssues: views.some((v) => v.qty === 0) || Boolean(minimumIssue), minimumIssue, couponsLive: await anyLiveCoupon() };
 }

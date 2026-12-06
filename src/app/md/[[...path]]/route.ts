@@ -29,20 +29,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path?: 
       md = productMarkdown(p, s, { description: d.product.description || d.product.shortDescription, returnable: d.product.returnable, category: d.category?.name ?? null });
     }
   } else if (kind === "c" && slug) {
-    const cat = (await getActiveCategories()).find((c) => c.slug === slug);
+    const cats = await getActiveCategories();
+    const cat = cats.find((c) => c.slug === slug);
     if (cat) {
       page = `/c/${slug}`;
-      md = collectionMarkdown(cat.name, page, (await guideProducts()).filter((p) => p.categorySlug === slug), s, { description: cat.description });
+      // A main category includes its sub-categories' listings, as its page does.
+      const slugs = new Set([slug, ...cats.filter((c) => c.parentId === cat.id).map((c) => c.slug)]);
+      md = collectionMarkdown(cat.name, page, (await guideProducts()).filter((p) => slugs.has(p.categorySlug)), s, { description: cat.description });
     }
   } else if (kind === "brands" && slug) {
     const b = (await getActiveBrands()).find((x) => x.slug === slug);
     if (b) {
       page = `/brands/${slug}`;
-      md = collectionMarkdown(`${b.name} thermals`, page, (await guideProducts()).filter((p) => p.brand === b.name), s, { brand: b.isHouse ? undefined : b.name });
+      md = collectionMarkdown(b.name, page, (await guideProducts()).filter((p) => p.brand === b.name), s, { brand: b.isHouse ? undefined : b.name });
     }
   } else if (kind === "shop" && !slug) {
     page = "/shop";
-    md = collectionMarkdown("All thermals", page, await guideProducts(), s);
+    md = collectionMarkdown("All products", page, await guideProducts(), s);
   }
 
   if (md == null) return new Response("Not found\n", { status: 404, headers: { "Content-Type": "text/markdown; charset=utf-8" } });

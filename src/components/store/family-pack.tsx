@@ -10,23 +10,27 @@ import { track } from "./tracker";
 import { money } from "@/lib/format";
 
 type Choice = { pick: string; size: string; ids: string[]; pieces: number; price: number; mrp: number; stock: number };
-type P = { id: string; slug: string; name: string; kids: boolean; image: string | null; minPieces: number; sizes: string[]; picks: string[]; choices: Choice[] };
+type Pick = { name: string; piece: string; colour: string | null };
+type P = { id: string; slug: string; name: string; kids: boolean; image: string | null; minPieces: number; sizes: string[]; picks: Pick[]; choices: Choice[] };
 type Row = { key: number; kid: boolean; name: string; productId: string; pick: string; size: string };
 
 let rowSeq = 0;
-const shortPick = (p: string) => p.replace(/^Set \((.*?)\)/, "Set: $1");
+/** "Set (Round Neck Top + Bottom)" → "Set (top + bottom)" stays readable on a phone; other pieces as listed. */
+const pieceLabel = (piece: string, all: string[]) => (/^set\b/i.test(piece) && all.filter((x) => /^set\b/i.test(x)).length === 1 ? "Set (top + bottom)" : piece);
+const inStock = (p: P, name: string, size?: string) => p.choices.some((x) => x.pick === name && x.stock > 0 && (!size || x.size === size));
 
 /** One row per family member: who, which thermal, set or piece, and size. Everything goes to the cart together. */
 export function FamilyPack({ products, tiers }: { products: P[]; tiers: { pieces: number; reward: string }[] }) {
   const router = useRouter();
   const { add } = useCart();
   const kids = products.filter((p) => p.kids), adults = products.filter((p) => !p.kids);
-  const firstPick = (p?: P) => p?.picks[0] ?? "";
+  const firstPick = (p?: P) => (p ? (p.picks.find((k) => inStock(p, k.name)) ?? p.picks[0])?.name ?? "" : "");
   const blank = (kid: boolean, name = ""): Row => {
     const p = (kid ? kids : adults)[0];
     return { key: ++rowSeq, kid, name, productId: p?.id ?? "", pick: firstPick(p), size: "" };
   };
-  const [rows, setRows] = useState<Row[]>(() => [blank(false, ""), blank(true, "")].filter((r) => r.productId));
+  // Row numbers start from 1 on every page load, so the server and the browser agree on them.
+  const [rows, setRows] = useState<Row[]>(() => { rowSeq = 0; return [blank(false, ""), blank(true, "")].filter((r) => r.productId); });
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const set = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -87,7 +91,7 @@ export function FamilyPack({ products, tiers }: { products: P[]; tiers: { pieces
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="label text-xs" htmlFor={`fp-p-${r.key}`}>Thermal</label>
-                      <select id={`fp-p-${r.key}`} className="input" value={r.productId} onChange={(e) => { const np = products.find((x) => x.id === e.target.value); set(r.key, { productId: e.target.value, pick: np?.picks.includes(r.pick) ? r.pick : firstPick(np), size: np?.sizes.includes(r.size) ? r.size : "" }); }}>
+                      <select id={`fp-p-${r.key}`} className="input" value={r.productId} onChange={(e) => { const np = products.find((x) => x.id === e.target.value); set(r.key, { productId: e.target.value, pick: np?.picks.some((k) => k.name === r.pick) ? r.pick : firstPick(np), size: np?.sizes.includes(r.size) ? r.size : "" }); }}>
                         {list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                       </select>
                     </div>
@@ -99,14 +103,38 @@ export function FamilyPack({ products, tiers }: { products: P[]; tiers: { pieces
                       </select>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Set or single piece">
-                    {p?.picks.map((pk) => {
-                      const any = p.choices.some((x) => x.pick === pk && x.stock > 0);
-                      return <button key={pk} type="button" aria-pressed={r.pick === pk} disabled={!any}
-                        className={`min-h-10 rounded-sm border px-3 text-sm ${r.pick === pk ? "border-ink bg-ink text-white" : "border-line bg-white"} disabled:opacity-40`}
-                        onClick={() => set(r.key, { pick: pk, size: p.choices.some((x) => x.pick === pk && x.size === r.size && x.stock > 0) ? r.size : "" })}>{shortPick(pk)}</button>;
-                    })}
-                  </div>
+                  {p && (() => {
+                    const now = p.picks.find((k) => k.name === r.pick) ?? p.picks[0];
+                    const pieces = [...new Set(p.picks.map((k) => k.piece))];
+                    const colours = p.picks.filter((k) => k.piece === now?.piece && k.colour);
+                    // Switching piece keeps the colour (and size) when the new piece has them in stock.
+                    const choosePiece = (piece: string) => {
+                      const opts = p.picks.filter((k) => k.piece === piece);
+                      const k = opts.find((o) => o.colour === now?.colour && inStock(p, o.name)) ?? opts.find((o) => inStock(p, o.name)) ?? opts[0];
+                      set(r.key, { pick: k.name, size: inStock(p, k.name, r.size) ? r.size : "" });
+                    };
+                    const chooseColour = (k: Pick) => set(r.key, { pick: k.name, size: inStock(p, k.name, r.size) ? r.size : "" });
+                    const btn = (on: boolean) => `min-h-10 rounded-sm border px-3 text-sm ${on ? "border-ink bg-ink text-white" : "border-line bg-white"} disabled:opacity-40`;
+                    return (<>
+                      {pieces.length > 1 && (
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Set or single piece" data-testid="pack-piece">
+                          {pieces.map((pc) => (
+                            <button key={pc} type="button" aria-pressed={now?.piece === pc} disabled={!p.picks.some((k) => k.piece === pc && inStock(p, k.name))}
+                              className={btn(now?.piece === pc)} onClick={() => choosePiece(pc)}>{pieceLabel(pc, pieces)}</button>
+                          ))}
+                        </div>
+                      )}
+                      {colours.length > 1 ? (
+                        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Colour" data-testid="pack-colour">
+                          <span className="text-xs text-ink-soft">Colour:</span>
+                          {colours.map((k) => (
+                            <button key={k.name} type="button" aria-pressed={r.pick === k.name} disabled={!inStock(p, k.name)}
+                              className={btn(r.pick === k.name)} onClick={() => chooseColour(k)}>{k.colour}</button>
+                          ))}
+                        </div>
+                      ) : now?.colour ? <p className="text-sm text-ink-soft" data-testid="pack-colour">Colour: <span className="text-ink">{now.colour}</span></p> : null}
+                    </>);
+                  })()}
                   <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
                     {p && <Link href={`/p/${p.slug}`} className="text-ink-soft underline" target="_blank">Photos and size guide</Link>}
                     {c ? <span><b className="text-base">{money(c.price)}</b>{c.mrp > c.price && <s className="ml-1.5 text-ink-soft">{money(c.mrp)}</s>} <span className="text-ink-soft">· {c.pieces} {c.pieces === 1 ? "piece" : "pieces"}</span></span>
