@@ -76,6 +76,8 @@ export default async function Products({ searchParams }: { searchParams: Promise
                     <Link href={`/admin/products/${r.id}`} className="flex items-center gap-2.5">
                       <span className="relative h-12 w-10 shrink-0 overflow-hidden rounded border border-line bg-ivory">{img && <Image src={img} alt="" fill sizes="40px" className="object-cover" />}</span>
                       <span><b className="hover:underline">{r.name}</b><span className="block text-xs text-ink-soft">{[brands.find((b) => b.id === r.brandId)?.name, cats.find((c) => c.id === r.categoryId)?.name].filter(Boolean).join(" · ")}</span>
+                        {/* Phones: price and stock under the name (the table's columns are off screen there). */}
+                        <span className="mt-0.5 block text-xs sm:hidden"><b>{money(r.price)}</b> · {r.forceOutOfStock ? "Marked out" : `${n} in stock`}</span>
                         {flags.length > 0 && <span className="mt-1 flex flex-wrap gap-1">{flags.map((fl) => <span key={fl} className="rounded-full bg-clay-soft px-1.5 py-0.5 text-[10px] font-medium text-clay">{fl}</span>)}</span>}</span>
                     </Link>
                   </td>

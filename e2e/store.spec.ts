@@ -2544,3 +2544,29 @@ test("tapping a thumbnail shows that photo, not one it slid past", async ({ page
     for (const r of before) await db.execute({ sql: "insert into product_images (id,product_id,url,alt,sort_order,for_option) values (?,?,?,?,?,?)", args: [r.id, r.product_id, r.url, r.alt, r.sort_order, r.for_option] });
   }
 });
+
+test("ages as separate listings: an Age row to hop between them, the size guide with it, and add to cart just works", async ({ page }) => {
+  const cat = await one("select p.category_id c, p.brand_id b from products p where slug='rupa-thermal-bottom'");
+  const now = Date.now();
+  const make = async (slug: string, name: string, age: string) => {
+    await db.execute({ sql: "delete from variants where product_id=?", args: [slug] });
+    await db.execute({ sql: "delete from product_images where product_id=?", args: [slug] });
+    await db.execute({ sql: "delete from products where id=?", args: [slug] });
+    await db.execute({ sql: "insert into products (id,name,slug,category_id,brand_id,status,price,size_guide,created_at,updated_at) values (?,?,?,?,?,'active',46000,'Each age has its own listing.',?,?)", args: [slug, name, slug, cat.c, cat.b, now, now] });
+    await db.execute({ sql: "insert into product_images (id,product_id,url,alt,sort_order) values (?,?,'/icon.svg',?,0)", args: [`i-${slug}`, slug, name] });
+    await db.execute({ sql: "insert into variants (id,product_id,option1,option2,stock) values (?,?,?,'Default',5)", args: [`v-${slug}`, slug, age] });
+  };
+  await make("e2e-suit-1", "E2E Suit – 1–2 Years", "1–2 Y");
+  await make("e2e-suit-2", "E2E Suit – 2–3 Years", "2–3 Y");
+  await page.goto("/p/e2e-suit-2");
+  const row = page.getByTestId("siblings");
+  await expect(row).toContainText("Age:");
+  await expect(row.getByRole("link", { name: "1–2 Years" })).toHaveAttribute("href", "/p/e2e-suit-1");
+  await expect(page.locator("#size-picker")).toHaveCount(0);
+  await row.getByTestId("size-guide-open").click();
+  await expect(page.getByTestId("size-guide")).toContainText("Each age has its own listing.");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /add to cart/i }).first().click();
+  await expect(page.getByText("Please select a size first.")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("vv_cart") ?? "[]").length)).toBe(1);
+});

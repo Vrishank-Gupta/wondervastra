@@ -45,7 +45,7 @@ type Props = {
   /** Sold at a combo price (packs): cart offers and coupons don't apply on top. */
   combo?: boolean;
   /** The same product's other listings (colours, ages, packs), to hop between. */
-  siblings?: { title: string; items: { label: string; href: string; hex: string | null; current: boolean; inStock: boolean }[] } | null;
+  siblings?: import("@/lib/siblings").Siblings | null;
   /** A running campaign (lib/promo.ts): shown as a sale box under the price. */
   promo?: { name: string; endsAt: number; ends: string } | null;
 };
@@ -269,9 +269,13 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           </div>
         )}
 
-        {siblings && (
+        {siblings && siblings.items.length > 0 && (
           <nav aria-label={`Other ${siblings.title.toLowerCase()}s`} className="mt-5" data-testid="siblings">
-            <p className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{siblings.title}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{siblings.items.find((i) => i.current)?.label}</span></p>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-bold tracking-[0.08em] uppercase">{siblings.title}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{siblings.items.find((i) => i.current)?.label}</span></p>
+              {/* Ages are separate listings, so the size row is hidden there: its size guide moves here. */}
+              {siblings.title === "Age" && sizes.length === 1 && <span className="text-xs"><SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeGuide} tip={fitTip(p.name, sizes)} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} selected={sizes[0]} name={p.name} /></span>}
+            </div>
             <div className="flex flex-wrap gap-2">
               {siblings.items.map((s) => (
                 <Link key={s.href} href={s.href} aria-current={s.current ? "page" : undefined} scroll={false}
@@ -282,6 +286,12 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
               ))}
             </div>
           </nav>
+        )}
+        {siblings?.others && (
+          <p className="mt-3 flex flex-wrap items-center gap-x-1 text-sm" data-testid="sibling-others">
+            <span className="font-semibold">{siblings.others.title}</span>
+            {siblings.others.items.map((s, i) => <span key={s.href}>{i > 0 && <span aria-hidden className="text-ink-soft">·</span>} <Link href={s.href} className="inline-flex min-h-10 items-center underline underline-offset-2 hover:text-madder">{s.label}</Link></span>)}
+          </p>
         )}
         {packMode ? (
           <PackBuilder productId={p.id} name={p.name} packs={p.packs!} singles={(p.minPieces ?? 1) <= 1} variants={variants} sizeLabel={p.option1Label} onColour={(c) => { if (tagged) { setColor(c); setImgIdx(0); } }}
@@ -356,7 +366,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           <div className="mt-5 flex items-center justify-between gap-3"><p data-testid="free-size" className="text-xs font-bold tracking-[0.08em] uppercase">{p.option1Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">Free size</span></p>
             <SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeGuide} tip={fitTip(p.name, sizes)} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} name={p.name} /></div>
         )}
-        {(sizes.length > 1 || sizes[0] !== "Free size") && (
+        {(sizes.length > 1 || sizes[0] !== "Free size") && !(siblings?.title === "Age" && sizes.length === 1) && (
           <fieldset id="size-picker" className={`mt-5 ${sizeError && choosing ? "-m-2 border border-clay p-2" : ""}`}>
             <legend className="mb-2 flex w-full items-center justify-between gap-3 text-xs font-bold tracking-[0.08em] uppercase">
               <span>{choosing ? `Select ${p.option1Label.toLowerCase()}` : p.option1Label}</span>
