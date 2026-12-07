@@ -55,8 +55,8 @@ export function HeroCarousel({ slides, winter = false }: { slides: Slide[]; wint
         ))}
       </div>
       {slides.length > 1 && (
-        // Phones: the dots sit top-right, off the product photos along the bottom.
-        <div className="absolute inset-x-0 bottom-2 z-[2] flex justify-center gap-1 max-md:top-1 max-md:bottom-auto max-md:justify-end max-md:pr-2">
+        // Phones: the dots sit at the right just above the product photos (clear of the words and the photos).
+        <div className="absolute inset-x-0 bottom-2 z-[2] flex justify-center gap-1 max-md:top-[calc(51.5%-2.75rem)] max-md:bottom-auto max-md:justify-end max-md:pr-2">
           {slides.map((s, i) => (
             <button key={s.key} type="button" aria-label={`Show slide ${i + 1}`} aria-current={i === active} onClick={() => go(i)} className="group grid h-11 place-items-center px-1.5"><span className={`block h-1 transition-all ${i === active ? "w-8 bg-white" : "w-4 bg-white/45 group-hover:bg-white/80"}`} /></button>
           ))}

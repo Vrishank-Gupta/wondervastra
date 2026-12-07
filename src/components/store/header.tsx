@@ -265,7 +265,7 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
               {menus(categories).map((m) => <MobileSection key={m.key} m={m} />)}
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href="/shop">Shop all<ChevronRight size={18} aria-hidden /></Link>
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href="/brands">Shop by brand<ChevronRight size={18} aria-hidden /></Link>
-              <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] text-madder uppercase" href="/sale">{sale ? `${sale} sale` : "Sale & offers"}<ChevronRight size={18} aria-hidden /></Link>
+              <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] text-madder uppercase" href="/sale">{sale ? `${sale} sale` : "Sale"}<ChevronRight size={18} aria-hidden /></Link>
               <div className="flex flex-col bg-sand-soft px-4 py-3 text-sm">
                 <Link className="flex min-h-11 items-center" href="/family-pack">Family thermal pack</Link>
                 <Link className="flex min-h-11 items-center" href="/guides">Size & buying guides</Link>

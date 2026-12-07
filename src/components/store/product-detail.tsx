@@ -106,7 +106,7 @@ function NotifyForm({ product, variant, soon = false, inStock = [], otherColors 
 /** A listing sold as separate Top and Bottom pieces also offers both together. A set has no stock of its own: it takes one of each piece. */
 export const SET = "Set (Top + Bottom)";
 /** Piece names that are a lower half; any name ending in "top" is an upper half ("Top", "V-neck top"). */
-import { parseChoice, pieceChoices } from "@/lib/sets";
+import { isSetName, parseChoice, pieceChoices } from "@/lib/sets";
 
 export function ProductDetail({ brand, product: p, images, variants, rating, wished, settings, tiers = [], initial, promo, combo = false, siblings = null }: Props) {
   const router = useRouter();
@@ -140,7 +140,9 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
   const first = variants.find((v) => v.stock > 0) ?? variants[0];
   const startPick = initial?.pick && colors.some((c) => c.name === initial.pick) ? initial.pick : null;
   // Thermals open on the Set (the card and the page title quote the set), else the first in stock.
-  const startColour = startPick ?? (hasSet ? colors.find((c) => isSet(c.name))?.name ?? colors[0].name : first?.option2 ?? "Default");
+  // A set the owner listed as its own option ("Set (Round Neck Top + Bottom)") counts too.
+  const firstSet = colors.find((c) => (isSet(c.name) || isSetName(c.name)) && variants.some((v) => (v.option2 === c.name || sets.get(c.name)?.includes(v.option2)) && v.stock > 0));
+  const startColour = startPick ?? firstSet?.name ?? (hasSet ? colors[0].name : first?.option2 ?? "Default");
   const [color, setColor] = useState(startColour);
   /** Listings sold in twos start at two single pieces; a set is already two. */
   const qtyFor = (c: string) => (isSet(c) ? 1 : Math.max(1, p.minPieces ?? 1));
