@@ -26,6 +26,7 @@ import { isLive, isOpenEnded, offerTiers } from "@/lib/pricing";
 import { money } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { bannerSrc } from "@/lib/home-banners";
+import { interleave, varied } from "@/lib/variety";
 
 export const metadata: Metadata = { alternates: { canonical: "/", types: { "text/markdown": "/llms.txt" } } };
 
@@ -39,7 +40,6 @@ export default async function Home() {
   const buyable = cards.filter((c) => c.inStock);
   const bestsellers = buyable.filter((c) => c.featured || c.tags.includes("bestseller")).slice(0, 10);
   const byNew = [...buyable].sort((a, b) => Number(b.tags.includes("new")) - Number(a.tags.includes("new")) || b.createdAt - a.createdAt);
-  const fresh = byNew.slice(0, 10);
   const house = brands.find((b) => b.isHouse) ?? null;
   const houseItems = house ? cards.filter((c) => c.brandId === house.id) : [];
   const partners = brands.filter((b) => !b.isHouse);
@@ -95,13 +95,16 @@ export default async function Home() {
   const audienceTab = (key: "men" | "women" | "kids", label: string) => {
     const ids = idsFor(categories, key);
     const all = byNew.filter((p) => ids.has(p.categoryId));
-    return { label, href: `/${key}`, items: all.slice(0, 10), count: all.length };
+    return { label, href: `/${key}`, items: varied(all, 10), count: all.length, all };
   };
+  // "All" takes turns between Men, Women and Kids, one of each product family first, so no one range fills it.
+  const whoTabs = [audienceTab("men", "Men"), audienceTab("women", "Women"), audienceTab("kids", "Kids")];
+  const allItems = interleave([...whoTabs.map((t) => varied(t.all, t.all.length)), byNew], 10);
   const tiers = offerTiers(offers);
   // "Shop by budget": price steps that each hold some, but not all, of what's on sale.
   const budgets = [29900, 49900, 99900].map((max) => ({ max, n: buyable.filter((c) => c.price <= max).length })).filter((b, i, all) => b.n > 0 && b.n < buyable.length && (i === 0 || b.n > all[i - 1].n));
   // Bestsellers only when they'd add styles the grid above doesn't already show.
-  const moreBest = bestsellers.filter((p) => !fresh.includes(p));
+  const moreBest = bestsellers.filter((p) => !allItems.includes(p));
   const launching = categories.filter((c) => c.comingSoon && !c.parentId && !houseItems.some((h) => h.categoryId === c.id));
 
   return (
@@ -181,8 +184,8 @@ export default async function Home() {
       )}
       {/* One grid with a tab per range: fills the screen while each range has only a few styles. */}
       <RangeGrid title="New & popular" wished={wished} tabs={[
-        { label: "All", href: "/shop", items: fresh.slice(0, 10), count: buyable.length },
-        audienceTab("men", "Men"), audienceTab("women", "Women"), audienceTab("kids", "Kids"),
+        { label: "All", href: "/shop", items: allItems, count: buyable.length },
+        ...whoTabs.map(({ all: _all, ...t }) => t),
       ]} />
       {packItems.length > 0 && (
         <section aria-label="Make your own pack" className="mt-12 bg-gold-soft py-10 sm:mt-16 sm:py-12" data-testid="pack-strip">
