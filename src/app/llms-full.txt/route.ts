@@ -1,4 +1,4 @@
-import { getProductBySlug } from "@/lib/catalog";
+import { getProductsBulk } from "@/lib/catalog";
 import { GUIDES, guideProducts } from "@/lib/guides";
 import { productMarkdown } from "@/lib/markdown";
 import { previewMode } from "@/lib/preview";
@@ -15,10 +15,10 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   if (previewMode()) return new Response("Preview site. Not for indexing.", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const base = siteUrl();
-  const [summary, s, products] = await Promise.all([llms().then((r) => r.text()), getSettings(), guideProducts()]);
+  const [summary, s, products, bulk] = await Promise.all([llms().then((r) => r.text()), getSettings(), guideProducts(), getProductsBulk()]);
   const pages: string[] = [];
   for (const p of products) {
-    const d = await getProductBySlug(p.slug);
+    const d = bulk.get(p.slug);
     if (!d) continue;
     // One level down: each product's "# Title" becomes "## Title" inside this file.
     pages.push(productMarkdown(p, s, { description: d.product.description || d.product.shortDescription, returnable: d.product.returnable, category: d.category?.name ?? null })

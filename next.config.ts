@@ -36,6 +36,10 @@ const config: NextConfig = {
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
     localPatterns: [{ pathname: "/media/**" }, { pathname: "/seed/**" }, { pathname: "/promo/**" }],
     formats: ["image/webp"],
+    // The widths a photo is offered in. Next's defaults go up to 3840px: ten sizes on every photo made a page
+    // of 56 product cards 150KB heavier, for widths no phone or laptop here needs.
+    deviceSizes: [640, 828, 1080, 1280, 1920],
+    imageSizes: [96, 256, 384],
   },
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
   /**

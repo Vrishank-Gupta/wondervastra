@@ -3,7 +3,7 @@
  * (a top with the bottom in the same size). Prices include live sales. Used by the Google Shopping feed
  * and the family pack builder, so both match the product page exactly.
  */
-import { getAllCards, getProductBySlug } from "./catalog";
+import { getAllCards, getProductBySlug, getProductsBulk } from "./catalog";
 import { sizeKey, withBrand } from "./utils";
 import { isSetName, pieceChoices } from "./sets";
 
@@ -38,8 +38,10 @@ export type Buyable = {
 export async function getBuyables(slug?: string): Promise<Buyable[]> {
   const cards = (await getAllCards()).filter((c) => !c.comingSoon && (!slug || c.slug === slug));
   const out: Buyable[] = [];
+  // One listing: its own page data. All of them: loaded together (a query or two per listing adds up to seconds).
+  const bulk = slug ? null : await getProductsBulk();
   for (const c of cards) {
-    const d = await getProductBySlug(c.slug);
+    const d = bulk ? bulk.get(c.slug) : await getProductBySlug(c.slug);
     if (!d) continue;
     const { product: p, variants, images, brand } = d;
     const sizes = [...new Set(variants.map((v) => v.option1))];

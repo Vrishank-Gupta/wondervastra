@@ -5,7 +5,7 @@ import { readyPackPieces } from "./combos";
  * guides never disagree with the product pages.
  */
 import { getBuyables, type Buyable } from "./buyables";
-import { getProductBySlug } from "./catalog";
+import { getProductBySlug, getProductsBulk } from "./catalog";
 import { money } from "./format";
 
 export type SizeTable = { title: string; columns: string[]; rows: string[][] };
@@ -16,10 +16,10 @@ export type GuideProduct = Buyable & {
 };
 
 export async function guideProducts(slug?: string): Promise<GuideProduct[]> {
-  const items = await getBuyables(slug);
+  const [items, bulk] = await Promise.all([getBuyables(slug), slug ? null : getProductsBulk()]);
   const out: GuideProduct[] = [];
   for (const b of items) {
-    const d = await getProductBySlug(b.slug);
+    const d = bulk ? bulk.get(b.slug) : await getProductBySlug(b.slug);
     if (!d) continue;
     const p = d.product;
     let chart: SizeTable[] = [];

@@ -3,6 +3,7 @@ import { CartProvider } from "@/components/store/cart-context";
 import { CartDrawer } from "@/components/store/cart-drawer";
 import { Tracker } from "@/components/store/tracker";
 import { Suspense } from "react";
+import { NavProgress } from "@/components/store/nav-progress";
 import { Footer, WhatsAppFab } from "@/components/store/footer";
 import { Header, MobileTabBar } from "@/components/store/header";
 import { getCustomer } from "@/lib/auth";
@@ -46,7 +47,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
       <Footer categories={nav.filter((c) => !c.parentId)} settings={settings} />
       <MobileTabBar loggedIn={Boolean(customer)} />
       <WhatsAppFab number={settings.whatsappNumber} />
-      <Suspense fallback={null}><Tracker /></Suspense>
+      <Suspense fallback={null}><Tracker /><NavProgress /></Suspense>
       <CartDrawer />
       </div>
     </CartProvider>

@@ -7,7 +7,7 @@ import { AUDIENCES, getActiveCategories, getAllCards } from "@/lib/catalog";
 import { abs, breadcrumbs, itemList, JsonLd } from "@/lib/seo";
 import { getSettings } from "@/lib/settings";
 import { areaLabel } from "@/lib/delivery-area";
-import { filtersFromParams, Listing } from "./listing";
+import { filtersFromParams, Listing, withFilters } from "./listing";
 import { idsFor, rangeHref, rangesFor, type Who } from "@/lib/ranges";
 import { PerksBar } from "./trust";
 
@@ -52,7 +52,7 @@ export async function AudiencePage({ who, searchParams }: { who: Who; searchPara
         {ranges.map((r) => {
           const img = photo(r.id, r.image);
           return (
-            <Link key={r.id} href={rangeHref(r.slug, who, [r.audience])} className="group relative flex aspect-[4/3] items-end overflow-hidden bg-sand p-3 text-white sm:aspect-[3/2]">
+            <Link key={r.id} href={withFilters(rangeHref(r.slug, who, [r.audience]), sp)} className="group relative flex aspect-[4/3] items-end overflow-hidden bg-sand p-3 text-white sm:aspect-[3/2]">
               {img && <Image src={img} alt="" fill sizes="(min-width:1024px) 25vw, 50vw" className="object-cover transition-transform duration-300 group-hover:scale-105" />}
               <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" aria-hidden />
               <span className="relative">

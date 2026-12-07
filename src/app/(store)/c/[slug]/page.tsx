@@ -10,7 +10,7 @@ import { money } from "@/lib/format";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { filtersFromParams, Listing } from "@/components/store/listing";
+import { filtersFromParams, Listing, withFilters } from "@/components/store/listing";
 import { Bell } from "lucide-react";
 import { getActiveCategories, getAllCards } from "@/lib/catalog";
 import { AUDIENCES } from "@/lib/home-banners";
@@ -55,7 +55,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const inGroup = forGroup ? idsFor(cats, forGroup) : null;
   const subs = cats.filter((c) => c.parentId === (parent?.id ?? cat.id) && !c.comingSoon && (!inGroup || inGroup.has(c.id)));
   const ids = new Set([cat.id, ...(parent ? [] : subs.map((c) => c.id))]);
-  const to = (slug: string) => (forGroup ? `/c/${slug}?for=${forGroup}` : `/c/${slug}`);
+  const to = (slug: string) => withFilters(forGroup ? `/c/${slug}?for=${forGroup}` : `/c/${slug}`, sp);
   const inCat = cards.filter((c) => ids.has(c.categoryId));
   const slugs = new Set(cats.filter((c) => ids.has(c.id)).map((c) => c.slug));
   const about = collectionFacts(cat.name, products.filter((p) => slugs.has(p.categorySlug)), settings);
@@ -77,7 +77,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       ]} />
       <div className="bg-sand-soft">
         <div className="container-x py-7 sm:py-10">
-          <nav aria-label="Breadcrumb" className="mb-2 text-xs font-semibold tracking-[0.06em] text-ink-soft uppercase"><Link href="/" className="hover:underline">Home</Link> / {who ? <Link href={`/${who}`} className="hover:underline">{WHO_LABEL[who]}</Link> : <Link href="/shop" className="hover:underline">Shop</Link>} / {parent && <><Link href={to(parent.slug)} className="hover:underline">{parent.name}</Link> / </>}{cat.name}</nav>
+          <nav aria-label="Breadcrumb" className="mb-2 text-xs font-semibold tracking-[0.06em] text-ink-soft uppercase"><Link href="/" className="hover:underline">Home</Link> / {who ? <Link href={withFilters(`/${who}`, sp)} className="hover:underline">{WHO_LABEL[who]}</Link> : <Link href={withFilters("/shop", sp)} className="hover:underline">Shop</Link>} / {parent && <><Link href={to(parent.slug)} className="hover:underline">{parent.name}</Link> / </>}{cat.name}</nav>
           <h1 className="text-5xl sm:text-7xl">{cat.name}</h1>
           {cat.tagline && <p className="mt-2 text-ink-soft">{cat.tagline}{inCat.length > 0 && <> · {inCat.length} {inCat.length === 1 ? "style" : "styles"}</>}</p>}
           {(cat.description || about.intro) && <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink-soft">{cat.description || about.intro}</p>}
@@ -96,8 +96,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       <div className="container-x py-6">
         {siblings.length > 1 && (
           <nav aria-label={`${WHO_LABEL[who!]}'s categories`} className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-testid="group-ranges">
-            <Link href={`/${who}`} className={chip(false)}>All {WHO_LABEL[who!].toLowerCase()}</Link>
-            {siblings.map((r) => <Link key={r.id} href={rangeHref(r.slug, who, [r.audience])} aria-current={r.id === (parent ?? cat).id ? "page" : undefined} className={chip(r.id === (parent ?? cat).id)}>{shortRange(r.name)}{r.comingSoon && <span className="ml-1 font-semibold opacity-70">· Soon</span>}</Link>)}
+            <Link href={withFilters(`/${who}`, sp)} className={chip(false)}>All {WHO_LABEL[who!].toLowerCase()}</Link>
+            {siblings.map((r) => <Link key={r.id} href={withFilters(rangeHref(r.slug, who, [r.audience]), sp)} aria-current={r.id === (parent ?? cat).id ? "page" : undefined} className={chip(r.id === (parent ?? cat).id)}>{shortRange(r.name)}{r.comingSoon && <span className="ml-1 font-semibold opacity-70">· Soon</span>}</Link>)}
           </nav>
         )}
         {subs.length > 0 && (

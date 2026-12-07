@@ -547,7 +547,8 @@ test("only thermals are on the site: kids' lead, other ranges are hidden and can
   // (The Women tile carries a badge too while nothing for women is on sale; an earlier test may have listed one.)
   await expect(page.getByTestId("group-men").getByText("Coming soon", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("group-kids").getByText("Coming soon", { exact: true })).toHaveCount(0);
-  const womenBadge = await page.getByTestId("group-women").getByText("Coming soon", { exact: true }).count();
+  // The Women tile and the Women slide carry a badge while nothing for women is on sale (depends on earlier tests).
+  const womenBadge = await page.locator('[data-testid="group-women"], a[href="/women"]').getByText("Coming soon", { exact: true }).count();
   await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(1 + womenBadge);
   await expect(page.getByRole("region", { name: "Coming soon" })).toContainText("Women's Thermals");
   // The menu goes by who it's for: Men / Women / Kids, each opening its ranges.
@@ -2473,4 +2474,35 @@ test("shared ranges: Women → Socks shows only women's socks; family pack sits 
     const budget = page.getByTestId("budget-tiles");
     if (await budget.count()) expect(fam!.y).toBeLessThan((await budget.boundingBox())!.y);
   } finally { await wipe(); }
+});
+
+test("a tap on a link shows the loading bar at once, gone when the page arrives; missing pages still answer 404", async ({ page }) => {
+  // Slow page data down (prefetches too, so the next page isn't already there), as on a weak phone signal.
+  await page.route(/[?&]_rsc=/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await page.goto("/shop", { waitUntil: "networkidle" });
+  const card = page.locator('main a[href^="/p/"]').first();
+  const href = await card.getAttribute("href");
+  await card.click();
+  await expect(page.getByTestId("nav-loading")).toBeVisible();
+  await page.waitForURL(`**${href}`);
+  await expect(page.getByTestId("nav-loading")).toHaveCount(0);
+  await page.unroute(/[?&]_rsc=/);
+  expect((await page.goto("/p/no-such-listing"))?.status()).toBe(404);
+});
+
+test("a budget filter follows the shopper: Under ₹500, then Men or a category, still under ₹500", async ({ page }) => {
+  await page.goto("/shop?max=49900");
+  const priced = async () => Number((await one("select count(*) n from products where status='active'")).n);
+  expect(await priced()).toBeGreaterThan(0);
+  const chip = page.getByRole("main").getByRole("navigation", { name: "Categories" }).getByRole("link", { name: "Kids", exact: true });
+  await expect(chip).toHaveAttribute("href", "/kids?max=49900");
+  await chip.click();
+  await page.waitForURL("**/kids?max=49900");
+  // Every card shown costs ₹499 or less.
+  const prices = await page.locator("main article").evaluateAll((els) => els.map((e) => { const m = (e.textContent ?? "").match(/₹([\d,]+)/); return m ? Number(m[1].replace(/,/g, "")) : 0; }));
+  expect(prices.length).toBeGreaterThan(0);
+  expect(Math.max(...prices)).toBeLessThanOrEqual(499);
+  // And on into a category from there.
+  const tile = page.getByTestId("audience-ranges").getByRole("link").first();
+  expect(await tile.getAttribute("href")).toContain("max=49900");
 });

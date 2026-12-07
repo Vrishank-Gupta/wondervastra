@@ -20,6 +20,15 @@ export function filtersFromParams(sp: SP): Filters {
     min: num("min"), max: num("max"), onSale: one(sp.onSale) === "1", inStock: one(sp.inStock) === "1", freeDelivery: one(sp.freeDelivery) === "1",
   };
 }
+/** Filters a shopper set that should follow them to another range (Under ₹500, a brand, a size…). */
+const CARRY = ["min", "max", "brand", "color", "size", "onSale", "inStock", "freeDelivery", "sort"] as const;
+/** Adds the shopper's filters to a link, so "Under ₹500" then Women shows women's items under ₹500. */
+export function withFilters(href: string, sp: SP) {
+  const keep = new URLSearchParams();
+  for (const k of CARRY) { const v = one(sp[k]); if (v) keep.set(k, v); }
+  const q = keep.toString();
+  return q ? `${href}${href.includes("?") ? "&" : "?"}${q}` : href;
+}
 export function facetsFrom(cards: ProductCard[]): FacetData {
   const colors = new Map<string, string | null>();
   const sizes = new Set<string>();

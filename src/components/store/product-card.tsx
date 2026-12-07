@@ -34,7 +34,7 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
       <div className="relative aspect-[4/5] overflow-hidden bg-sand-soft">
         <Link href={`/p/${p.slug}`} aria-label={withBrand(p.name, p.brandName)} className="absolute inset-0 block">
           {img && <Image src={img.url} alt={img.alt ?? p.name} fill priority={priority} sizes="(max-width:640px) 50vw, (max-width:1024px) 33vw, 25vw" className={`object-cover transition duration-500 group-hover:scale-[1.03] ${hoverImg ? "group-hover:opacity-0" : ""} ${p.inStock ? "" : "opacity-70"}`} />}
-          {hoverImg && <Image src={hoverImg.url} alt="" fill sizes="25vw" className="object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100" />}
+          {hoverImg && <Image src={hoverImg.url} alt="" fill sizes="25vw" className="hidden object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100 [@media(hover:hover)]:block" />}
         </Link>
         {badge && <span className={`sticker pointer-events-none absolute top-2 left-2 ${badge.cls}`}>{badge.text}</span>}
         {p.inStock && p.discountPct > 0 && <span className="promo-only sticker pointer-events-none absolute bottom-2 left-2 bg-[#FFC83A] text-[#4A1420]">Sale</span>}

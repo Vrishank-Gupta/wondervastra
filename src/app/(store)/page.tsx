@@ -91,7 +91,12 @@ export default async function Home() {
   ];
 
   // Make-your-own packs ("3 for ₹499, pick your colours") get their own strip on the home page.
-  const packItems = buyable.filter((c) => c.pack).slice(0, 10);
+  const packItems = buyable.filter((c) => c.pack).slice(0, 9);
+  // The family pack card shows real thermals for men, women and kids (one photo each, a second kids' one).
+  const thermals = (who: "men" | "women" | "kids") => { const ids = idsFor(categories, who); return buyable.filter((c) => /thermal/i.test(c.categorySlug) && ids.has(c.categoryId) && c.images[0]); };
+  const [tm, tw, tk] = [thermals("men"), thermals("women"), thermals("kids")];
+  const familyPhotos = [{ who: "Men", c: tm[0] }, { who: "Women", c: tw[0] }, { who: "Kids", c: tk[0] }, { who: "Kids", c: tk[1] ?? tm[1] }]
+    .filter((x) => x.c).map((x) => ({ who: x.who, url: x.c!.images[0].url })).filter((x, i, all) => all.findIndex((y) => y.url === x.url) === i).slice(0, 4);
   const audienceTab = (key: "men" | "women" | "kids", label: string) => {
     const ids = idsFor(categories, key);
     const all = byNew.filter((p) => ids.has(p.categoryId));
@@ -169,17 +174,37 @@ export default async function Home() {
           </div>
         </section>
       )}
-      {/* Family pack right after the categories, above Shop by budget (the owner wants it seen early). */}
-      <section aria-label="Family pack" className="container-x pt-8 sm:pt-12">
-        <Link href="/family-pack" className="group flex flex-wrap items-center justify-between gap-3 border border-ink bg-sand-soft px-4 py-4 sm:px-6 sm:py-5" data-testid="family-pack-cta">
-          <span>
-            <span className="eyebrow block text-madder">Whole family, one order</span>
-            <span className="font-display block text-2xl leading-tight sm:text-3xl">Build a family thermal pack</span>
-            <span className="mt-1 block text-sm text-ink-soft">Pick a thermal and size for each person, kids and adults. More pieces, more extra off.</span>
-          </span>
-          <span className="btn btn-primary">Start <ArrowRight size={16} aria-hidden /></span>
-        </Link>
-      </section>
+      {/* Packs together, right after the categories: the family thermal pack first, then make-your-own packs. */}
+      {(packItems.length > 0 || familyPhotos.length > 0) && (
+        <section aria-label="Make your own pack" className="mt-8 bg-gold-soft py-8 sm:mt-12 sm:py-10" data-testid="pack-strip">
+          <div className="container-x">
+            <SectionTitle title="Make your own pack" />
+            <p className="-mt-2 mb-4 text-sm text-ink-soft">Build a thermal pack for the whole family, or pick how many and a colour for each piece. The more you take, the less each one costs.</p>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+              {familyPhotos.length > 0 && (
+                <article className="group relative flex min-w-0 flex-col" data-testid="family-pack-cta">
+                  <Link href="/family-pack" aria-label="Build a family thermal pack" className="relative block aspect-[4/5] overflow-hidden bg-sand">
+                    <span className={`grid h-full gap-0.5 ${familyPhotos.length > 2 ? "grid-cols-2 grid-rows-2" : "grid-cols-1"}`}>
+                      {familyPhotos.map((f) => (
+                        <span key={f.url} className="relative overflow-hidden">
+                          <Image src={f.url} alt="" fill sizes="(max-width:640px) 25vw, 12vw" className="object-cover transition duration-500 group-hover:scale-[1.04]" />
+                          <span className="absolute bottom-1 left-1 bg-white/90 px-1.5 py-0.5 text-[10px] font-bold tracking-[0.06em] uppercase">{f.who}</span>
+                        </span>
+                      ))}
+                    </span>
+                    <span className="absolute top-2 left-2 bg-madder px-2 py-1 text-[11px] font-bold tracking-[0.08em] text-white uppercase">Whole family</span>
+                  </Link>
+                  <p className="mt-2 text-[11px] font-bold tracking-[0.08em] text-ink-soft uppercase">Thermals</p>
+                  <Link href="/family-pack" className="text-sm leading-snug font-semibold hover:underline">Family Thermal Pack</Link>
+                  <p className="mt-1 text-xs text-ink-soft">A thermal and size for each person, kids and adults. More pieces, more extra off.</p>
+                  <Link href="/family-pack" className="btn btn-primary btn-sm mt-2 self-start">Build yours <ArrowRight size={14} aria-hidden /></Link>
+                </article>
+              )}
+              {packItems.map((p) => <ProductCard key={p.id} p={p} wished={wished.includes(p.id)} />)}
+            </div>
+          </div>
+        </section>
+      )}
       {budgets.length > 1 && (
         <section aria-label="Shop by budget" className="container-x pt-8 sm:pt-10" data-testid="budget-tiles">
           <h2 className="mb-3 text-2xl sm:text-3xl">Shop by budget</h2>
@@ -198,17 +223,6 @@ export default async function Home() {
         { label: "All", href: "/shop", items: allItems, count: buyable.length },
         ...whoTabs.map(({ all: _all, ...t }) => t),
       ]} />
-      {packItems.length > 0 && (
-        <section aria-label="Make your own pack" className="mt-12 bg-gold-soft py-10 sm:mt-16 sm:py-12" data-testid="pack-strip">
-          <div className="container-x">
-            <SectionTitle title="Make your own pack" href={`/p/${packItems[0].slug}`} cta="Start a pack" />
-            <p className="-mt-2 mb-4 text-sm text-ink-soft">Pick how many, then a colour for each piece. The more you take, the less each one costs.</p>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
-              {packItems.map((p) => <ProductCard key={p.id} p={p} wished={wished.includes(p.id)} />)}
-            </div>
-          </div>
-        </section>
-      )}
       {/* Customer stories the owner picked in admin (or the best order reviews until then), right after the products. */}
       {(stories.length > 0 || quotes.length > 0) && <StoriesCarousel stats={storyStat} stories={stories.length ? stories : quotes.map((r) => ({ id: r.id, name: r.name, city: null, rating: r.rating, title: null, body: r.body!, product: null, productSlug: null, photo: null, boughtAt: "order" as const }))} />}
 

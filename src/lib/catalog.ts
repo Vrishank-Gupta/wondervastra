@@ -242,8 +242,13 @@ export const getProductBySlug = cache(async (slug: string) => {
   ]);
   if (brand[0] && !brand[0].active) return null;
   const liveSales = await getLiveSales();
-  const now = Date.now();
-  const pricedVariants = vars.map((v) => {
+  return { product: p, images, variants: priceVariants(p, vars, liveSales, Date.now()), category: cat[0] ?? null, brand: brand[0] ?? null, reviews: approved };
+});
+
+type Sales = Awaited<ReturnType<typeof getLiveSales>>;
+/** Options with the price a shopper pays now (live sales applied), as the product page shows them. */
+function priceVariants(p: typeof products.$inferSelect, vars: (typeof variants.$inferSelect)[], liveSales: Sales, now: number) {
+  return vars.map((v) => {
     const base = v.price ?? p.price;
     const { price, sale } = bestSalePrice(base, p.id, p.categoryId, liveSales, now, p.brandId, v.minPrice);
     return {
@@ -253,5 +258,33 @@ export const getProductBySlug = cache(async (slug: string) => {
       saleName: sale?.name ?? null, saleEndsAt: sale && !isOpenEnded(sale.endsAt) ? sale.endsAt : null,
     };
   });
-  return { product: p, images, variants: pricedVariants, category: cat[0] ?? null, brand: brand[0] ?? null, reviews: approved };
-});
+}
+
+/**
+ * Every live listing as getProductBySlug gives it (without reviews), loaded in a few queries instead of a few
+ * per listing. For pages that describe the whole catalogue: category intros, guides, feeds, AI summaries.
+ */
+export const getProductsBulk = cache(() => memo("bulk", async () => {
+  const rows = await db.select().from(products).where(eq(products.status, "active"));
+  if (!rows.length) return new Map<string, NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>>();
+  const ids = rows.map((r) => r.id);
+  const [imgs, vars, cats, brandRows, liveSales] = await Promise.all([
+    db.select().from(productImages).where(inArray(productImages.productId, ids)).orderBy(asc(productImages.sortOrder)),
+    db.select().from(variants).where(and(inArray(variants.productId, ids), eq(variants.active, true))).orderBy(asc(variants.sortOrder)).then((r) => withLinkedStock(r)),
+    db.select().from(categories),
+    db.select().from(brands),
+    getLiveSales(),
+  ]);
+  const now = Date.now();
+  const out = new Map<string, NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>>();
+  for (const p of rows) {
+    const brand = p.brandId ? brandRows.find((b) => b.id === p.brandId) ?? null : null;
+    if (brand && !brand.active) continue;
+    out.set(p.slug, {
+      product: p, images: imgs.filter((i) => i.productId === p.id), variants: priceVariants(p, vars.filter((v) => v.productId === p.id), liveSales, now),
+      // Same as a single listing: either can be missing (their types say otherwise there too).
+      category: (cats.find((c) => c.id === p.categoryId) ?? null) as (typeof cats)[number], brand: brand as (typeof brandRows)[number], reviews: [],
+    });
+  }
+  return out;
+}));
