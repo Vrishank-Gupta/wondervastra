@@ -107,6 +107,7 @@ export function PackBuilder({ productId, name, packs, singles, variants, sizeLab
         </div>
       </fieldset>
 
+      {sizes.length === 1 && sizes[0] === "Free size" && <p data-testid="free-size" className="mt-5 text-xs font-bold tracking-[0.08em] uppercase">{sizeLabel}: <span className="font-semibold normal-case tracking-normal text-ink-soft">Free size</span></p>}
       {(sizes.length > 1 || sizes[0] !== "Free size") && (
         <fieldset id="pack-size" className="mt-5">
           <legend className="mb-2 flex w-full items-center justify-between gap-3 text-xs font-bold tracking-[0.08em] uppercase"><span>2. {size ? sizeLabel : `Select ${sizeLabel.toLowerCase()}`}</span><span className="tracking-normal normal-case">{sizeGuide}</span></legend>

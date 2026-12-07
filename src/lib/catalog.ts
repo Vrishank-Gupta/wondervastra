@@ -225,7 +225,9 @@ export function applyFilters(cards: ProductCard[], f: Filters) {
   }
   // Buyable items lead; then sold out; coming-soon items last. All stay visible so Notify me works.
   const rank = (c: ProductCard) => (c.inStock ? 0 : c.comingSoon ? 2 : 1);
-  return sorted.sort((a, b) => rank(a) - rank(b));
+  // Unless the shopper picked an order, single items come before combos and packs (the owner's listing sheet).
+  const combo = (c: ProductCard) => (!f.sort && (c.pack || c.readyPacks?.length) ? 1 : 0);
+  return sorted.sort((a, b) => rank(a) - rank(b) || combo(a) - combo(b));
 }
 
 export const getProductBySlug = cache(async (slug: string) => {

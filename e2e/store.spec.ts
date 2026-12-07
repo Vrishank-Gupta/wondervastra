@@ -2368,6 +2368,17 @@ test("combos as their own listings: stock comes from the single colours, never o
   const twoBlack = await make("e2e-pant-combo-bb", "E2E Pant Combo – 2 × Black", 114900, { option2: "Pack of 2: Black + Black", stock: 0, parts: JSON.stringify([{ variantId: black, qty: 2 }]) });
   const stock = async (id: string) => Number((await one("select stock from variants where id=?", [id])).stock);
 
+  // On the category page the single colours come before the combos, whatever order they were added in.
+  await db.execute({ sql: "update products set created_at=? where slug like 'e2e-pant-combo%'", args: [now + 60_000] });
+  const catSlug = (await one("select slug from categories where id=?", [cat.c])).slug as string;
+  await page.goto(`/c/${catSlug}`);
+  const order = await page.locator('a[href^="/p/e2e-pant"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")))]);
+  expect(order.indexOf("/p/e2e-pant-white")).toBeGreaterThanOrEqual(0);
+  expect(order.indexOf("/p/e2e-pant-white")).toBeLessThan(order.indexOf("/p/e2e-pant-combo-wb"));
+  // One size fits all, and the page says so.
+  await page.goto("/p/e2e-pant-white");
+  await expect(page.getByTestId("free-size")).toContainText("Free size");
+
   // The combo is on sale as long as both colours are; two of the same needs two pieces.
   await page.goto("/p/e2e-pant-combo-wb");
   await expect(page.getByRole("button", { name: /add to cart/i }).first()).toBeEnabled();

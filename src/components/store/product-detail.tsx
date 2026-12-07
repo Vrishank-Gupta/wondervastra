@@ -330,6 +330,10 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
             </div>
           </fieldset>
         )}
+        {/* One size fits all: say so, so nobody wonders where the sizes are. */}
+        {sizes.length === 1 && sizes[0] === "Free size" && (
+          <p data-testid="free-size" className="mt-5 text-xs font-bold tracking-[0.08em] uppercase">{p.option1Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">Free size</span></p>
+        )}
         {(sizes.length > 1 || sizes[0] !== "Free size") && (
           <fieldset id="size-picker" className={`mt-5 ${sizeError && choosing ? "-m-2 border border-clay p-2" : ""}`}>
             <legend className="mb-2 flex w-full items-center justify-between gap-3 text-xs font-bold tracking-[0.08em] uppercase">
