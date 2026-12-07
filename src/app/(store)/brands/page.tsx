@@ -1,6 +1,7 @@
 import { brandPhrase } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { colsFor } from "@/lib/utils";
 import { BrandTile } from "@/components/store/brand-tile";
 import { getActiveBrands } from "@/lib/catalog";
 
@@ -26,12 +27,12 @@ export default async function Brands() {
         {house.length > 0 && (
           <section className="mb-10">
             <h2 className="mb-4 text-3xl">Our label</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{house.map((b) => <BrandTile key={b.id} brand={b} />)}</div>
+            <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${colsFor(house.length, 5)}`}>{house.map((b) => <BrandTile key={b.id} brand={b} />)}</div>
           </section>
         )}
         <section>
           {house.length > 0 && <h2 className="mb-4 text-3xl">All brands</h2>}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{partners.map((b) => <BrandTile key={b.id} brand={b} />)}</div>
+          <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 ${colsFor(partners.length, 5)}`}>{partners.map((b) => <BrandTile key={b.id} brand={b} />)}</div>
         </section>
       </div>
     </>

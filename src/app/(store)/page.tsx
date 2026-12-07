@@ -26,7 +26,8 @@ import { isLive, isOpenEnded, offerTiers } from "@/lib/pricing";
 import { money } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { bannerSrc } from "@/lib/home-banners";
-import { interleave, tilePhoto, varied } from "@/lib/variety";
+import { familyOf, interleave, tilePhoto, varied } from "@/lib/variety";
+import { colsFor } from "@/lib/utils";
 
 export const metadata: Metadata = { alternates: { canonical: "/", types: { "text/markdown": "/llms.txt" } } };
 
@@ -38,7 +39,7 @@ export default async function Home() {
   ]);
   const now = Date.now();
   const buyable = cards.filter((c) => c.inStock);
-  const bestsellers = buyable.filter((c) => c.featured || c.tags.includes("bestseller")).slice(0, 10);
+  const bestsellers = buyable.filter((c) => c.featured || c.tags.includes("bestseller"));
   const byNew = [...buyable].sort((a, b) => Number(b.tags.includes("new")) - Number(a.tags.includes("new")) || b.createdAt - a.createdAt);
   const house = brands.find((b) => b.isHouse) ?? null;
   const houseItems = house ? cards.filter((c) => c.brandId === house.id) : [];
@@ -110,7 +111,9 @@ export default async function Home() {
   // "Shop by budget": price steps that each hold some, but not all, of what's on sale.
   const budgets = [29900, 49900, 99900].map((max) => ({ max, n: buyable.filter((c) => c.price <= max).length })).filter((b, i, all) => b.n > 0 && b.n < buyable.length && (i === 0 || b.n > all[i - 1].n));
   // Bestsellers only when they'd add styles the grid above doesn't already show.
-  const moreBest = bestsellers.filter((p) => !allItems.includes(p));
+  // The owner's picks not already shown above (nor anything in the packs strip), one card per product.
+  const shownAbove = new Set([...allItems, ...packItems].map((c) => familyOf(c.name)));
+  const moreBest = bestsellers.filter((c, i, all) => !shownAbove.has(familyOf(c.name)) && all.findIndex((x) => familyOf(x.name) === familyOf(c.name)) === i).slice(0, 10);
   const launching = categories.filter((c) => c.comingSoon && !c.parentId && !houseItems.some((h) => h.categoryId === c.id));
 
   return (
@@ -152,7 +155,7 @@ export default async function Home() {
               <div key={g.who} data-testid={`group-${g.who}`}>
                 <Link href={`/${g.who}`} className="group relative block aspect-[3/4] overflow-hidden bg-wine sm:aspect-[4/5] lg:aspect-square" aria-label={`Shop ${g.label.toLowerCase()}${g.soon ? ", coming soon" : ""}`}>
                   {/* No photo yet (a group with only a Coming soon range): the plain wine tile still reads well. */}
-                  {g.photo && <Image src={g.photo} alt="" fill sizes={groups.length >= 3 ? "(max-width:640px) 33vw, 30vw" : "(max-width:640px) 50vw, 45vw"} className="object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
+                  {g.photo && <Image src={g.photo} alt="" fill sizes={groups.length >= 3 ? "(max-width:640px) 33vw, 30vw" : "(max-width:640px) 50vw, 45vw"} className="object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]" />}
                   <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-transparent" />
                   {g.soon && <span className="absolute top-2 left-2 bg-gold-light px-1.5 py-0.5 text-[10px] font-bold tracking-[0.08em] text-wine uppercase sm:text-xs">Coming soon</span>}
                   <span className="absolute inset-x-0 bottom-0 p-2.5 text-white sm:p-6">
@@ -178,10 +181,13 @@ export default async function Home() {
       {/* Packs together, right after the categories: the family thermal pack first, then make-your-own packs. */}
       {(packItems.length > 0 || familyPhotos.length > 0) && (
         <section aria-label="Make your own pack" className="mt-8 bg-gold-soft py-8 sm:mt-12 sm:py-10" data-testid="pack-strip">
-          <div className="container-x">
-            <SectionTitle title="Make your own pack" />
-            <p className="-mt-2 mb-4 text-sm text-ink-soft">Build a thermal pack for the whole family, or pick how many and a colour for each piece. The more you take, the less each one costs.</p>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+          {/* Wide screens: the heading beside the cards, so a few cards don't leave half the row empty. */}
+          <div className={`container-x ${packItems.length + 1 <= 4 ? "lg:grid lg:grid-cols-[17rem_1fr] lg:items-start lg:gap-10" : ""}`}>
+            <div>
+              <SectionTitle title="Make your own pack" />
+              <p className="-mt-2 mb-4 text-sm text-ink-soft">Build a thermal pack for the whole family, or pick how many and a colour for each piece. The more you take, the less each one costs.</p>
+            </div>
+            <div className={`grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 ${packItems.length + 1 <= 4 ? colsFor(packItems.length + 1) : "lg:grid-cols-5"}`}>
               {familyPhotos.length > 0 && (
                 <article className="group relative flex min-w-0 flex-col" data-testid="family-pack-cta">
                   <Link href="/family-pack" aria-label="Build a family thermal pack" className="relative block aspect-[4/5] overflow-hidden bg-sand">
@@ -208,7 +214,7 @@ export default async function Home() {
       )}
       {budgets.length > 1 && (
         <section aria-label="Shop by budget" className="container-x pt-8 sm:pt-10" data-testid="budget-tiles">
-          <h2 className="mb-3 text-2xl sm:text-3xl">Shop by budget</h2>
+          <h2 className="mb-4 text-[2rem] sm:text-5xl">Shop by budget</h2>
           <div className={`grid gap-2 sm:gap-3 ${budgets.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
             {budgets.map((b) => (
               <Link key={b.max} href={`/shop?max=${b.max}&sort=price_asc`} className="group flex flex-col justify-between border border-ink px-3 py-3 transition-colors hover:bg-ink hover:text-white sm:flex-row sm:items-end sm:px-5 sm:py-5">
@@ -240,7 +246,8 @@ export default async function Home() {
       {/* Ranges launching next with nothing listed yet (ticked "Show as Coming soon" in admin). */}
       <ComingSoonBand categories={launching.filter((c) => c.productCount === 0)} whatsappGroupUrl={settings.whatsappGroupUrl} />
 
-      {moreBest.length >= 4 && <ProductRail title="Bestsellers" href="/shop" products={bestsellers} wished={wished} />}
+      {/* "Our picks": the owner's featured items (not sales figures, so no "bestseller" claim). */}
+      {moreBest.length >= 4 && <ProductRail title="Our picks" href="/shop" products={moreBest} wished={wished} />}
 
       {sale && saleItems.length > 0 && (
         <section className="pt-12 sm:pt-16">

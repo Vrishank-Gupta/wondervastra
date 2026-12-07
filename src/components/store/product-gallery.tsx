@@ -60,11 +60,12 @@ export function ProductGallery({ images, name, index, onIndex, badge }: { images
         <div ref={strip} onScroll={onScroll} className="scrollbar-none flex snap-x snap-mandatory overflow-x-auto bg-white" aria-label={`${name} photos`} data-testid="gallery">
           {images.map((im, i) => (
             <button key={im.url} type="button" onClick={() => { onIndex(i); setOpen(true); }} aria-label={`Open photo ${i + 1} of ${images.length} full screen`}
-              className="relative aspect-[4/5] w-full shrink-0 snap-center cursor-zoom-in">
+              // Phones: the name and price show under it on the first screen. Wide screens: photo and thumbnails fit the window.
+              className="relative aspect-[4/5] max-h-[60svh] w-full shrink-0 snap-center cursor-zoom-in md:max-h-[calc(100vh-15rem)]">
               <Image src={im.url} alt={im.alt ?? name} fill priority={i === 0} sizes="(max-width:768px) 100vw, 50vw" className="object-contain" />
             </button>
           ))}
-          {!images.length && <div className="aspect-[4/5] w-full bg-sand-soft" />}
+          {!images.length && <div className="aspect-[4/5] max-h-[60svh] w-full bg-sand-soft md:max-h-[calc(100vh-15rem)]" />}
         </div>
         {badge}
         {images.length > 0 && <span className="pointer-events-none absolute right-3 bottom-3 grid size-9 place-items-center rounded-full bg-white/90 shadow-sm" aria-hidden><Expand size={16} /></span>}
@@ -95,6 +96,8 @@ export function ProductGallery({ images, name, index, onIndex, badge }: { images
 function Lightbox({ images, name, index, onIndex, onClose }: { images: Img[]; name: string; index: number; onIndex: (i: number) => void; onClose: () => void }) {
   const { strip, onScroll } = useStrip(index, onIndex, images.length);
   const closeBtn = useRef<HTMLButtonElement>(null);
+  const [zoom, setZoom] = useState<string | null>(null);
+  useEffect(() => setZoom(null), [index]);
   // The phone's Back button closes the photos instead of leaving the page. Opening adds one history step;
   // every way of closing goes back through it, so they all behave the same.
   const closeRef = useRef(onClose);
@@ -132,12 +135,19 @@ function Lightbox({ images, name, index, onIndex, onClose }: { images: Img[]; na
       </div>
       <div ref={strip} onScroll={onScroll}
         className="scrollbar-none flex flex-1 snap-x snap-mandatory overflow-x-auto [touch-action:pan-x_pan-y_pinch-zoom]">
-        {images.map((im) => (
-          <div key={im.url} className="relative h-full w-full shrink-0 snap-center" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-            <Image src={im.url} alt={im.alt ?? name} fill sizes="100vw" className="object-contain" />
+        {images.map((im, i) => (
+          <div key={im.url} className="relative h-full w-full shrink-0 snap-center overflow-hidden" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+            {/* Click (or tap) zooms in at that point, to see the fabric; again to zoom out. Phones can also pinch. */}
+            <Image src={im.url} alt={im.alt ?? name} fill sizes="100vw" className={`object-contain transition-transform duration-200 ${zoom && i === index ? "scale-[2.2] cursor-zoom-out" : "cursor-zoom-in"}`}
+              style={zoom && i === index ? { transformOrigin: zoom } : undefined}
+              onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setZoom(zoom ? null : `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`); }} />
           </div>
         ))}
       </div>
+      {images.length > 1 && <>
+        <button type="button" onClick={() => onIndex(Math.max(0, index - 1))} disabled={index === 0} aria-label="Previous photo" className="absolute top-1/2 left-3 hidden size-12 -translate-y-1/2 place-items-center rounded-full bg-white shadow-md disabled:opacity-30 md:grid"><ChevronLeft size={24} /></button>
+        <button type="button" onClick={() => onIndex(Math.min(images.length - 1, index + 1))} disabled={index === images.length - 1} aria-label="Next photo" className="absolute top-1/2 right-3 hidden size-12 -translate-y-1/2 place-items-center rounded-full bg-white shadow-md disabled:opacity-30 md:grid"><ChevronRight size={24} /></button>
+      </>}
       {images.length > 1 && (
         <div className="scrollbar-none flex gap-2 overflow-x-auto px-3 pt-2 pb-[max(.75rem,env(safe-area-inset-bottom))]">
           {images.map((im, i) => (

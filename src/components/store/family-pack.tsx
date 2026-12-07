@@ -23,7 +23,8 @@ const inStock = (p: P, name: string, size?: string) => p.choices.some((x) => x.p
 export function FamilyPack({ products, tiers }: { products: P[]; tiers: { pieces: number; reward: string }[] }) {
   const router = useRouter();
   const { add } = useCart();
-  const kids = products.filter((p) => p.kids), adults = products.filter((p) => !p.kids);
+  // Adults: men's thermals first (the first row's example is "Papa"), women's after.
+  const kids = products.filter((p) => p.kids), adults = products.filter((p) => !p.kids).sort((a, b) => Number(/women|ladies/i.test(a.name)) - Number(/women|ladies/i.test(b.name)));
   const firstPick = (p?: P) => (p ? (p.picks.find((k) => inStock(p, k.name)) ?? p.picks[0])?.name ?? "" : "");
   const blank = (kid: boolean, name = ""): Row => {
     const p = (kid ? kids : adults)[0];
@@ -54,7 +55,13 @@ export function FamilyPack({ products, tiers }: { products: P[]; tiers: { pieces
 
   const addAll = () => {
     setTried(true);
-    if (missing || !items.length) return;
+    if (missing || !items.length) {
+      // Take the shopper to the first person still without a size.
+      const first = chosen.find(({ c }) => !c);
+      const el = first ? document.getElementById(`fp-s-${first.r.key}`) : null;
+      el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.focus({ preventScroll: true });
+      return;
+    }
     setBusy(true);
     for (const i of items) add(i.variantId, i.qty, { open: false });
     track("family_pack", `${rows.length} people · ${pieces} pieces`);
@@ -85,14 +92,19 @@ export function FamilyPack({ products, tiers }: { products: P[]; tiers: { pieces
                         </button>
                       ))}
                     </div>
-                    <input aria-label={`Person ${i + 1} name (optional)`} placeholder={r.kid ? "Name (optional), e.g. Aarav" : "Name (optional), e.g. Papa"} className="input min-w-0 flex-1 py-2" value={r.name} maxLength={30} onChange={(e) => set(r.key, { name: e.target.value })} />
+                    <input aria-label={`Person ${i + 1} name (optional)`} placeholder={r.kid ? "Name, e.g. Aarav" : "Name, e.g. Papa"} className="input min-w-0 flex-1 py-2" value={r.name} maxLength={30} onChange={(e) => set(r.key, { name: e.target.value })} />
                     {rows.length > 1 && <button type="button" aria-label={`Remove person ${i + 1}`} className="grid size-10 place-items-center text-ink-soft hover:text-clay" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 size={17} /></button>}
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="label text-xs" htmlFor={`fp-p-${r.key}`}>Thermal</label>
                       <select id={`fp-p-${r.key}`} className="input" value={r.productId} onChange={(e) => { const np = products.find((x) => x.id === e.target.value); set(r.key, { productId: e.target.value, pick: np?.picks.some((k) => k.name === r.pick) ? r.pick : firstPick(np), size: np?.sizes.includes(r.size) ? r.size : "" }); }}>
-                        {list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                        {/* Adults: men's and women's thermals under their own headings, so neither is picked by mistake. */}
+                        {r.kid ? list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)
+                          : (["Women", "Men"] as const).map((who) => {
+                            const of = list.filter((x) => (who === "Women") === /women|ladies/i.test(x.name));
+                            return of.length > 0 && <optgroup key={who} label={who}>{of.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>;
+                          })}
                       </select>
                     </div>
                     <div>

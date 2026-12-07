@@ -39,18 +39,24 @@ export function HeroCarousel({ slides, winter = false }: { slides: Slide[]; wint
             <Link href={s.href} className="relative block aspect-[4/5] max-h-[74svh] w-full overflow-hidden md:aspect-auto md:h-[min(64vh,600px)] md:max-h-none">
               <HeroPicture tall={s.tall} wide={s.wide} alt={s.alt} priority={i === 0} />
               <span aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/25 to-transparent md:bg-gradient-to-r md:from-black/75 md:via-black/35" />
-              <div className="absolute inset-x-0 top-0 p-6 text-white sm:p-10 md:inset-y-0 md:flex md:w-1/2 md:flex-col md:justify-center md:p-14 lg:p-20">
-                <p className="eyebrow text-white/80">{s.eyebrow}</p>
-                <h2 className="mt-2 text-[3.4rem] leading-[0.9] sm:text-7xl lg:text-[6.5rem]">{s.title}</h2>
-                <p className="mt-3 max-w-sm text-[15px] text-white/85 sm:text-base">{s.text}</p>
-                <span className="btn mt-5 w-fit bg-white text-ink">{s.cta}</span>
+              {/* The words line up with the logo and menu (same page width), and stay clear of the product photos on the right. */}
+              <div className="absolute inset-x-0 top-0 p-2 text-white sm:p-6 md:inset-y-0 md:flex md:items-center md:p-0">
+                <div className="container-x">
+                  <div className="md:max-w-[min(36vw,30rem)]">
+                    <p className="eyebrow text-white/80">{s.eyebrow}</p>
+                    <h2 className="mt-2 text-[3.4rem] leading-[0.9] sm:text-7xl md:text-6xl xl:text-[5.5rem]">{s.title}</h2>
+                    <p className="mt-3 max-w-sm text-[15px] text-white/85 sm:text-base">{s.text}</p>
+                    <span className="btn mt-5 w-fit bg-white text-ink">{s.cta}</span>
+                  </div>
+                </div>
               </div>
             </Link>
           </div>
         ))}
       </div>
       {slides.length > 1 && (
-        <div className="absolute inset-x-0 bottom-2 z-[2] flex justify-center gap-1">
+        // Phones: the dots sit top-right, off the product photos along the bottom.
+        <div className="absolute inset-x-0 bottom-2 z-[2] flex justify-center gap-1 max-md:top-1 max-md:bottom-auto max-md:justify-end max-md:pr-2">
           {slides.map((s, i) => (
             <button key={s.key} type="button" aria-label={`Show slide ${i + 1}`} aria-current={i === active} onClick={() => go(i)} className="group grid h-11 place-items-center px-1.5"><span className={`block h-1 transition-all ${i === active ? "w-8 bg-white" : "w-4 bg-white/45 group-hover:bg-white/80"}`} /></button>
           ))}
@@ -70,7 +76,8 @@ function HeroPicture({ tall, wide, alt, priority }: { tall: string; wide: string
       <source media="(min-width: 768px)" srcSet={wideSet} />
       <source media="(max-width: 767px)" srcSet={tallSet} />
       {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
-      <img {...img} className="object-cover" />
+      {/* Anchored at the top: on very wide screens the crop takes the bottom, not people's heads. */}
+      <img {...img} className="object-cover object-top" />
     </picture>
   );
 }

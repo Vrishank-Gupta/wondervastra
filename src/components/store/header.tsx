@@ -2,9 +2,9 @@
 import { track } from "./tracker";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ChevronRight, Heart, Home, LayoutGrid, Menu, Search, ShoppingBag, User, X, Snowflake } from "lucide-react";
+import { ChevronDown, ChevronRight, Heart, Home, LayoutGrid, Menu, Search, ShoppingBag, User, X, Snowflake } from "lucide-react";
 import { money } from "@/lib/format";
 import { useCart } from "./cart-context";
 import { Logo } from "../brand-logo";
@@ -49,7 +49,8 @@ function SearchBox({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => 
   const options = [...data.categories.map((c) => ({ href: c.href })), ...data.items.map((r) => ({ href: `/p/${r.slug}` })), ...(data.total ? [{ href: all }] : [])];
   const go = (href: string) => { setOpen(false); onDone?.(); router.push(href); };
   const showing = open && q.trim().length >= 2;
-  const optId = (i: number) => `search-opt-${i}`;
+  const uid = useId();
+  const optId = (i: number) => `${uid}-opt-${i}`;
 
   return (
     <form ref={box} role="search" className="relative w-full" onSubmit={(e) => {
@@ -62,7 +63,7 @@ function SearchBox({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => 
       <Search size={18} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" />
       <input
         type="search" enterKeyHint="search" autoComplete="off" aria-label="Search products" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => options.length && setOpen(true)}
-        role="combobox" aria-expanded={showing} aria-controls="search-suggestions" aria-autocomplete="list" aria-activedescendant={active >= 0 ? optId(active) : undefined}
+        role="combobox" aria-expanded={showing} aria-controls={`${uid}-list`} aria-autocomplete="list" aria-activedescendant={active >= 0 ? optId(active) : undefined}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((i) => Math.min(options.length - 1, i + 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(-1, i - 1)); }
@@ -71,7 +72,7 @@ function SearchBox({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => 
         placeholder="Search products" className="w-full border border-transparent bg-sand py-2.5 pr-3 pl-10 text-base outline-none transition-colors placeholder:text-ink-soft focus:border-ink focus:bg-white md:text-sm"
       />
       {showing && (
-        <div id="search-suggestions" role="listbox" aria-label="Suggestions" className="pop-in absolute top-full right-0 left-0 z-40 mt-1 overflow-hidden border border-line bg-white shadow-xl shadow-black/10 md:left-auto md:w-[26rem]" data-testid="search-suggestions">
+        <div id={`${uid}-list`} role="listbox" aria-label="Suggestions" className="pop-in absolute top-full right-0 left-0 z-40 mt-1 overflow-hidden border border-line bg-white shadow-xl shadow-black/10 md:left-auto md:w-[26rem]" data-testid="search-suggestions">
           {data.total === 0 && data.categories.length === 0 && <p className="p-4 text-sm text-ink-soft">No matches for “{q}”. Try a brand, or words like “socks” or “leggings”.</p>}
           {data.categories.map((c, i) => (
             <Link key={c.href} id={optId(i)} role="option" aria-selected={active === i} href={c.href} onClick={() => { setOpen(false); onDone?.(); }}
@@ -117,13 +118,28 @@ function MegaItem({ m, active, className }: { m: ReturnType<typeof menus>[number
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const show = () => { if (timer.current) clearTimeout(timer.current); setOpen(true); };
+  // Keep the panel inside the window: it starts under its menu word and moves left if it would run off the right.
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!open || !el) return;
+    el.style.transform = "";
+    const r = el.getBoundingClientRect();
+    const over = r.right - (window.innerWidth - 16), under = 16 - r.left;
+    if (over > 0) el.style.transform = `translateX(${-Math.min(over, r.left - 16)}px)`;
+    else if (under > 0) el.style.transform = `translateX(${under}px)`;
+  }, [open]);
   const hide = () => { if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(false), 120); };
   return (
-    <div className="relative" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
-      onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+    // Keyboard: Tab moves past the menu words; Arrow-down opens one (focus goes to its first link), Esc closes it.
+    <div className="relative flex" onMouseEnter={show} onMouseLeave={hide} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+        if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>("a")?.focus()); }
+      }}>
       <Link href={`/${m.key}`} className={className} aria-haspopup="true" aria-expanded={open}>{m.label}</Link>
       {open && (
-        <div className="pop-in absolute top-full left-1/2 z-40 w-max max-w-[min(56rem,90vw)] -translate-x-1/2 border border-line bg-white p-5 shadow-xl shadow-black/10" data-testid={`menu-${m.key}`}>
+        <div ref={panel} className="pop-in absolute top-full left-0 z-40 w-max max-w-[min(56rem,calc(100vw-2rem))] border border-line bg-white p-5 shadow-xl shadow-black/10" data-testid={`menu-${m.key}`}>
           <div className="grid auto-cols-[minmax(10rem,auto)] grid-flow-col gap-8">
             {m.ranges.map((r) => (
               <div key={r.slug}>
@@ -147,7 +163,7 @@ function MobileSection({ m }: { m: ReturnType<typeof menus>[number] }) {
   return (
     <div className="border-b border-line">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center justify-between px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase">
-        {m.label}<ChevronRight size={18} aria-hidden className={`transition-transform ${open ? "rotate-90" : ""}`} />
+        {m.label}<ChevronDown size={18} aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <ul className="bg-sand-soft pb-2">
@@ -191,6 +207,19 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = usePathname();
   useEffect(() => { setMenu(false); setSearchOpen(false); }, [pathname]);
+  // The phone menu as a proper sheet: Esc closes it, the page behind stays still, focus goes in and comes back.
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const menuClose = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    menuClose.current?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("keydown", key);
+    const btn = menuBtn.current;
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", key); btn?.focus(); };
+  }, [menu]);
   const navLink = (active: boolean) => `whitespace-nowrap border-b-2 py-3 text-[12px] font-bold tracking-[0.02em] xl:tracking-[0.08em] uppercase transition-colors hover:border-ink ${active ? "border-ink" : "border-transparent"}`;
   const badge = ready && count > 0 && <span className="absolute -top-0.5 -right-0.5 grid min-w-[18px] place-items-center rounded-full bg-madder px-1 text-[11px] leading-[18px] font-bold text-white">{count}</span>;
 
@@ -199,7 +228,7 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
       <AnnouncementBar items={announcements} winter={winter} sale={Boolean(sale)} />
       <header className="sticky top-0 z-30 border-b border-line bg-white no-print">
         <div className="container-x flex items-center gap-3 py-3 lg:gap-8">
-          <button aria-label="Open menu" className="-ml-2 grid size-11 place-items-center lg:hidden" onClick={() => setMenu(true)}><Menu size={24} /></button>
+          <button ref={menuBtn} aria-label="Open menu" aria-expanded={menu} className="-ml-2 grid size-11 place-items-center lg:hidden" onClick={() => setMenu(true)}><Menu size={24} /></button>
           <Link href="/" aria-label="WonderVastra home" className="shrink-0"><Logo className="max-[380px]:[&_svg]:h-7 max-[380px]:[&>span:last-child]:text-[1.05rem]" /></Link>
           <nav aria-label="Categories" className={`hidden min-w-0 flex-1 items-center py-1 lg:flex ${sale ? "gap-2.5 xl:gap-4" : "gap-4 xl:gap-5"}`}>
             {menus(categories).map((m) => <MegaItem key={m.key} m={m} active={pathname === `/${m.key}`} className={navLink(pathname === `/${m.key}`)} />)}
@@ -229,18 +258,20 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
           <div className="slide-in absolute inset-y-0 left-0 flex w-[86%] max-w-sm flex-col overflow-y-auto bg-white [animation-direction:normal]">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <Logo />
-              <button aria-label="Close menu" className="-mr-2 grid size-11 place-items-center" onClick={() => setMenu(false)}><X size={22} /></button>
+              <button ref={menuClose} aria-label="Close menu" className="-mr-2 grid size-11 place-items-center" onClick={() => setMenu(false)}><X size={22} /></button>
             </div>
+            <div className="border-b border-line p-3"><SearchBox onDone={() => setMenu(false)} /></div>
             <nav className="flex flex-col">
               {menus(categories).map((m) => <MobileSection key={m.key} m={m} />)}
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href="/shop">Shop all<ChevronRight size={18} aria-hidden /></Link>
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] uppercase" href="/brands">Shop by brand<ChevronRight size={18} aria-hidden /></Link>
               <Link className="flex items-center justify-between border-b border-line px-4 py-4 text-sm font-bold tracking-[0.06em] text-madder uppercase" href="/sale">{sale ? `${sale} sale` : "Sale & offers"}<ChevronRight size={18} aria-hidden /></Link>
-              <div className="flex flex-col gap-1 bg-sand-soft px-4 py-4 text-sm">
-                <Link className="py-1.5" href="/family-pack">Family thermal pack</Link>
-                <Link className="py-1.5" href="/track">Track order</Link>
-                <Link className="py-1.5" href={loggedIn ? "/account" : "/login"}>{loggedIn ? "My account" : "Log in"}</Link>
-                <Link className="py-1.5" href="/info/contact">Help & contact</Link>
+              <div className="flex flex-col bg-sand-soft px-4 py-3 text-sm">
+                <Link className="flex min-h-11 items-center" href="/family-pack">Family thermal pack</Link>
+                <Link className="flex min-h-11 items-center" href="/guides">Size & buying guides</Link>
+                <Link className="flex min-h-11 items-center" href="/track">Track your order</Link>
+                <Link className="flex min-h-11 items-center" href={loggedIn ? "/account" : "/login"}>{loggedIn ? "My account" : "Log in"}</Link>
+                <Link className="flex min-h-11 items-center" href="/info/contact">Contact us</Link>
               </div>
             </nav>
           </div>
@@ -260,7 +291,8 @@ export function MobileTabBar({ loggedIn }: { loggedIn: boolean }) {
   const on = (p: string) => (pathname === p ? "text-ink" : "");
   return (
     <>
-      <div className="h-16 md:hidden" aria-hidden />
+      {/* Room for the tab bar (and the iPhone home bar) under the footer, in the footer's colour. */}
+      <div className="h-[calc(4rem+env(safe-area-inset-bottom))] bg-wine md:hidden" aria-hidden />
       <nav aria-label="Quick links" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden no-print">
         <Link className={`${item} ${on("/")}`} href="/"><Home size={21} aria-hidden />Home</Link>
         <Link className={`${item} ${on("/shop")}`} href="/shop"><LayoutGrid size={21} aria-hidden />Shop</Link>

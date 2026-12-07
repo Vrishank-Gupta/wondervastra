@@ -26,6 +26,10 @@ export function siblingsOf(p: { id: string; name: string; categoryId: string }, 
     const hex = !c.pack && c.colors.length === 1 && c.colors[0].name.toLowerCase() === label.toLowerCase() ? c.colors[0].hex : null;
     return { label, href: `/p/${c.slug}`, hex, current: c.id === p.id, inStock: c.inStock };
   };
+  // Packs smallest first (Pack of 3, then 4); colours and ages in the shop's order.
+  const num = (c: (typeof family)[number]) => Number(split(c.name)![1].match(/^(?:pack of|pick any) (\d+)$/i)?.[1] ?? NaN);
+  if (same.every((c) => !Number.isNaN(num(c)))) same.sort((a, b) => num(a) - num(b));
+  if (other.every((c) => !Number.isNaN(num(c)))) other.sort((a, b) => num(a) - num(b));
   const items = same.map(toItem);
   const others = other.length ? { title: mine.pack ? "Just one?" : "Save more", items: other.map(toItem) } : null;
   if (items.length < 2) return others ? { title: "", items: [], others } : null;

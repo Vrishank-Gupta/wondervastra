@@ -64,7 +64,7 @@ function soldLabel(p: Product, v: Variant | null) {
   return parts.length ? `${parts.join(" in ")} is sold out` : "Sold out";
 }
 
-function NotifyForm({ product, variant, soon = false, inStock = [], otherColors = [], onColor }: { product: Product; variant: Variant | null; soon?: boolean; inStock?: string[]; otherColors?: string[]; onColor?: (c: string) => void }) {
+function NotifyForm({ product, variant, soon = false, inStock = [], otherColors = [], onColor, onSize, picked }: { product: Product; variant: Variant | null; soon?: boolean; inStock?: string[]; otherColors?: string[]; onColor?: (c: string) => void; onSize?: (s: string) => void; /** What the shopper chose ("Set, size S"), when that differs from the piece that ran out. */ picked?: string }) {
   const [contact, setContact] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState("");
@@ -72,11 +72,15 @@ function NotifyForm({ product, variant, soon = false, inStock = [], otherColors 
     <div className={soon ? "bg-slate-soft p-4" : "bg-sand-soft p-4"}>
       {soon ? (
         <p className="flex flex-wrap items-center gap-2 font-bold uppercase"><Bell size={18} aria-hidden /> Coming soon{product.launchNote && <span className="text-sm font-semibold normal-case text-ink-soft">· {product.launchNote}</span>}</p>
-      ) : <p className="flex items-center gap-2 font-semibold"><Bell size={18} aria-hidden /> {soldLabel(product, variant)}</p>}
+      ) : <p className="flex items-center gap-2 font-semibold"><Bell size={18} aria-hidden /> {picked ? `${picked} is sold out` : soldLabel(product, variant)}</p>}
       {!soon && otherColors.length > 0 && variant && (
         <p className="mt-1 text-sm">This size is in stock in {otherColors.map((c, i) => <span key={c}>{i ? ", " : ""}<button type="button" className="font-semibold underline" onClick={() => onColor?.(c)}>{parseChoice(c).colour ?? c}</button></span>)}.</p>
       )}
-      {!soon && inStock.length > 0 && <p className="mt-1 text-sm text-ink-soft">In stock: {inStock.join(", ")}</p>}
+      {!soon && inStock.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm" data-testid="in-stock-sizes"><span className="text-ink-soft">In stock:</span>
+          {inStock.map((s) => <button key={s} type="button" onClick={() => onSize?.(s)} className="min-h-9 border border-ink bg-white px-2.5 py-1 text-xs font-semibold hover:bg-ink hover:text-white">{s}</button>)}
+        </div>
+      )}
       {state === "done" ? (
         <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-pine" role="status"><Check size={16} aria-hidden /> You&apos;re on the list. {soon ? "We'll message you the day it launches." : "We'll message you as soon as it's back."}</p>
       ) : (
@@ -89,7 +93,7 @@ function NotifyForm({ product, variant, soon = false, inStock = [], otherColors 
         }}>
           <label htmlFor="notify" className="block text-sm">{soon ? "Not on sale yet. Get a message the day it launches:" : `Get a message the moment ${variant && variant.option1 !== "Free size" ? `size ${variant.option1}` : "it"} is back:`}</label>
           <div className="flex gap-2">
-            <input id="notify" required value={contact} onChange={(e) => setContact(e.target.value)} className="input" placeholder="WhatsApp number or email" />
+            <input id="notify" required value={contact} onChange={(e) => setContact(e.target.value)} className="input min-w-0" placeholder="WhatsApp or email" />
             <button disabled={state === "busy"} className="btn btn-ink shrink-0">Notify me</button>
           </div>
           {error && <p className="text-sm font-medium text-clay" role="alert">{error}</p>}
@@ -135,14 +139,16 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
   };
   const first = variants.find((v) => v.stock > 0) ?? variants[0];
   const startPick = initial?.pick && colors.some((c) => c.name === initial.pick) ? initial.pick : null;
-  const [color, setColor] = useState(startPick ?? (hasSet ? colors[0].name : first?.option2 ?? "Default"));
+  // Thermals open on the Set (the card and the page title quote the set), else the first in stock.
+  const startColour = startPick ?? (hasSet ? colors.find((c) => isSet(c.name))?.name ?? colors[0].name : first?.option2 ?? "Default");
+  const [color, setColor] = useState(startColour);
   /** Listings sold in twos start at two single pieces; a set is already two. */
   const qtyFor = (c: string) => (isSet(c) ? 1 : Math.max(1, p.minPieces ?? 1));
   // Clothing: the buyer must choose a size themselves; guessing one leads to wrong-size orders and returns.
   const needsSize = sizes.length > 1;
   const [size, setSize] = useState(initial?.size && sizes.includes(initial.size) ? initial.size : needsSize ? "" : first?.option1 ?? "Free size");
   const [sizeError, setSizeError] = useState(false);
-  const [qty, setQty] = useState(() => qtyFor(startPick ?? (hasSet ? colors[0].name : first?.option2 ?? "Default")));
+  const [qty, setQty] = useState(() => qtyFor(startColour));
   const [imgIdx, setImgIdx] = useState(0);
   const [heart, setHeart] = useState(wished);
   const [copied, setCopied] = useState(false);
@@ -220,9 +226,9 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
 
         <div className="mt-4 flex flex-wrap items-baseline gap-x-3">
           <span className="text-[1.75rem] font-bold" data-testid="price">{money(price)}</span>
-          {packMode && packPrice && <span className="font-semibold" data-testid="price-for">for {packPrice.label.replace(/^Pack of /, "")}{packPrice.label.startsWith("Pack") ? " pieces" : ""}</span>}
           {mrp > price && <><span className="text-ink-soft">MRP <s>{money(mrp)}</s></span><span className="font-bold text-madder">{pct}% off</span></>}
         </div>
+        {packMode && packPrice && <p className="-mt-0.5 text-sm font-semibold" data-testid="price-for">for {packPrice.label.replace(/^Pack of /, "")}{packPrice.label.startsWith("Pack") ? " pieces" : ""}</p>}
         <p className="text-xs text-ink-soft">Inclusive of all taxes{(() => {
           // A ready-made pack ("Pack of 4", "Pack of 2: White + Black"): what each piece works out to, to compare packs.
           const n = !packMode ? readyPackPieces(shown?.option2 ?? "") : null;
@@ -290,7 +296,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
         {siblings?.others && (
           <p className="mt-3 flex flex-wrap items-center gap-x-1 text-sm" data-testid="sibling-others">
             <span className="font-semibold">{siblings.others.title}</span>
-            {siblings.others.items.map((s, i) => <span key={s.href}>{i > 0 && <span aria-hidden className="text-ink-soft">·</span>} <Link href={s.href} className="inline-flex min-h-10 items-center underline underline-offset-2 hover:text-madder">{s.label}</Link></span>)}
+            {siblings.others.items.map((s) => <Link key={s.href} href={s.href} className="inline-flex min-h-10 items-center px-1 underline underline-offset-2 hover:text-madder">{s.label}</Link>)}
           </p>
         )}
         {packMode ? (
@@ -343,7 +349,10 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
               )}
             </>
           );
-        })() : colors.length > 0 && !(siblings?.title === "Colour" && colors.length === 1) && (
+        })() : colors.length === 1 && colors[0].name !== "Default" && !siblings?.items.length && !/^pack of \d+/i.test(colors[0].name) ? (
+          // One option only: say what it is, no button to press.
+          <p className="mt-5 text-xs font-bold tracking-[0.08em] uppercase">{p.option2Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{colors[0].name}</span></p>
+        ) : (colors.length > 1 || (colors.length === 1 && /^pack of \d+\s*:/i.test(colors[0].name))) && (
           <fieldset className="mt-5">
             <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{p.option2Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{color}</span></legend>
             <div className="flex flex-wrap gap-2.5">
@@ -367,7 +376,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
             <SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeGuide} tip={fitTip(p.name, sizes)} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} name={p.name} /></div>
         )}
         {(sizes.length > 1 || sizes[0] !== "Free size") && !(siblings?.title === "Age" && sizes.length === 1) && (
-          <fieldset id="size-picker" className={`mt-5 ${sizeError && choosing ? "-m-2 border border-clay p-2" : ""}`}>
+          <fieldset id="size-picker" className={`mt-5 ${sizeError && choosing ? "rounded-sm p-2 ring-1 ring-clay" : ""}`}>
             <legend className="mb-2 flex w-full items-center justify-between gap-3 text-xs font-bold tracking-[0.08em] uppercase">
               <span>{choosing ? `Select ${p.option1Label.toLowerCase()}` : p.option1Label}</span>
               <span className="tracking-normal normal-case"><SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeGuide} tip={fitTip(p.name, sizes)} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} selected={size || undefined} name={p.name} /></span>
@@ -390,7 +399,8 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
 
         <div className="mt-5" aria-live="polite">
           {sold ? (
-            <NotifyForm key={variant?.id ?? "all"} product={p} variant={soon ? null : alertVariant} soon={soon} inStock={nothingLeft || soon ? [] : sizes.filter((s) => (pick(s, color)?.stock ?? 0) > 0)}
+            <NotifyForm key={variant?.id ?? "all"} product={p} variant={soon ? null : alertVariant} soon={soon} inStock={nothingLeft || soon ? [] : sizes.filter((s) => (pick(s, color)?.stock ?? 0) > 0)} onSize={(s) => { setSize(s); setSizeError(false); }}
+              picked={isSet(color) && !soon ? [color, size && size !== "Free size" ? `${p.option1Label} ${size}` : ""].filter(Boolean).join(", ") : undefined}
               otherColors={nothingLeft || soon || !variant ? [] : colors.map((c) => c.name).filter((c) => c !== color && (!pieces || choiceOf(c)?.base === choiceOf(color)?.base) && (pick(variant.option1, c)?.stock ?? 0) > 0)} onColor={pickColor} />
           ) : (
             <>
@@ -398,9 +408,13 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
               {!choosing && p.showStockCount && (
                 <p className={`mb-3 flex items-center gap-2 text-sm ${low ? "text-clay" : "text-pine"}`}>
                   <span className={`size-1.5 rounded-full ${low ? "bg-clay" : "bg-pine"}`} aria-hidden />
-                  {isSet(color)
-                    ? low ? `Only ${variant!.stock} ${variant!.stock === 1 ? "set" : "sets"} left` : `${variant!.stock} sets available`
-                    : low ? `Only ${variant!.stock} ${variant!.stock === 1 ? "piece" : "pieces"} left` : `${variant!.stock} pieces available`}
+                  {(() => {
+                    // Count what's sold: packs, combos and sets by the pack ("Only 2 packs left"), else just the number.
+                    const n = variant!.stock, combo = /^pack of \d+\s*:/i.test(variant!.option2), pack = !combo && (readyPackPieces(variant!.option2) ?? 0) > 1;
+                    const noun = isSet(color) ? ["set", "sets"] : combo ? ["combo", "combos"] : pack ? ["pack", "packs"] : ["piece", "pieces"];
+                    const what = ` ${n === 1 ? noun[0] : noun[1]}`;
+                    return low ? `Only ${n}${what} left` : `${n}${what} available`;
+                  })()}
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-3">
@@ -491,6 +505,13 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           <div className="min-w-14"><p className="text-lg leading-none font-bold">{money(price)}</p>{mrp > price && <s className="text-xs text-ink-soft">{money(mrp)}</s>}</div>
           <button onClick={addCart} className="btn btn-white flex-1 px-2">Add to cart</button>
           <button onClick={buyNow} className="btn btn-primary flex-1 px-2">Buy now</button>
+        </div>
+      )}
+      {/* Sold out (this size, or everything): the bar stays, pointing to the Notify me form. */}
+      {sold && !soon && !packMode && (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-line bg-white p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] md:hidden">
+          <p className="min-w-0 flex-1 text-sm font-semibold">{nothingLeft ? "Sold out" : "This one's sold out"}</p>
+          <button onClick={() => { const el = document.getElementById("notify"); el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.focus({ preventScroll: true }); }} className="btn btn-ink px-4">Notify me</button>
         </div>
       )}
     </div>

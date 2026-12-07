@@ -61,7 +61,7 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
         </div>
         {/* Store-wide promises, switched on by the layout (data-ship24 / data-cod on <main>) while they're true. */}
         {p.inStock && (
-          <p className="perk-line mt-0.5 items-center gap-x-2 text-[11px] font-semibold text-pine">
+          <p className="perk-line mt-0.5 items-center gap-x-2 text-xs font-semibold text-pine">
             <span className="perk-ship items-center gap-1"><PackageCheck size={12} aria-hidden />Ships in 24 hrs</span>
             {p.codAllowed && <span className="perk-cod items-center gap-1"><Banknote size={12} aria-hidden />COD</span>}
           </p>
@@ -75,7 +75,7 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
                 // The name already says "Pack of 4": say what each piece costs instead of repeating it.
                 : new RegExp(`\\b(pack of ${p.readyPacks[0]}|combo)\\b`, "i").test(p.name) ? `${money(Math.round(p.price / p.readyPacks[0] / 100) * 100)} a piece` : `Pack of ${p.readyPacks[0]}`}</p>
             : (p.minPieces ?? 1) > 1 && <p className="mt-0.5 inline-block bg-sand-soft px-1.5 py-0.5 text-[11px] font-semibold">Sold in {p.minPieces}s · mix any sizes</p>}
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
           {p.colors.length > 1 && p.pack ? <span className="text-ink-soft">{p.colors.length} colours</span> : p.colors.length > 1 && (
             <span className="flex items-center gap-1" aria-label={`${p.colors.length} colours`}>
               {p.colors.slice(0, 4).map((c) => <span key={c.name} title={c.name} className="size-3 rounded-full ring-1 ring-black/15" style={{ background: c.hex ?? "#ddd" }} />)}
@@ -85,7 +85,8 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
           {p.comingSoon || soldOut ? <span className="flex items-center gap-1 text-slate"><Bell size={11} aria-hidden />Notify me</span>
             // Only when it's really low: on nearly every card it meant nothing and hid "Free delivery".
             : p.lowStock && p.showStockCount && p.totalStock <= 3 ? <span className="text-madder">Only {p.totalStock} left</span>
-            : p.freeDelivery ? <span className="text-pine">Free delivery</span> : null}
+            // Delivery is free store-wide (said once in the perks strip); a card only mentions a delivery charge.
+            : !p.freeDelivery && p.deliveryCharge > 0 ? <span className="text-ink-soft">Delivery {money(p.deliveryCharge)}</span> : null}
         </div>
       </div>
     </article>

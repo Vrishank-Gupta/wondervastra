@@ -112,7 +112,7 @@ export function StoriesCarousel({ stories, stats }: { stories: Story[]; stats: {
       {/* One set of arrows: beside the heading on wider screens, under the cards on phones. */}
       <div className="container-x grid grid-cols-[1fr_auto] gap-x-6">
         <div className="col-span-2 mb-6 sm:col-span-1">
-          <h2 className="text-[2rem] leading-tight text-maroon sm:text-5xl">Loved by families</h2>
+          <h2 className="text-[2rem] leading-tight sm:text-5xl">Loved by families</h2>
           {stats.n >= 5 ? (
             <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm"><Stars n={Math.round(stats.avg)} size={17} /><b className="text-base">{stats.avg.toFixed(1)}/5</b><span className="text-ink-soft">· from {stats.n} customers</span></p>
           ) : <p className="mt-2 text-sm text-ink-soft">Real words from people who bought from us, online and at our shop.</p>}

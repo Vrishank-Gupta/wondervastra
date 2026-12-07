@@ -107,7 +107,8 @@ export function rewardLabel(o: Pick<OfferRule, "type" | "value" | "maxDiscount">
 export type Tier = { minSubtotal: number; minPieces: number; label: string; reward: string; reached: boolean };
 /** "Pick any 3" or "₹1,000+": what unlocks an offer, in the buyer's words. */
 export function offerCondition(o: Pick<OfferRule, "minSubtotal" | "minPieces">) {
-  if (o.minPieces) return `Pick any ${o.minPieces}`;
+  // "Buy any 3", not "Pick any 3": that is the name of the Lyra make-your-own pack listing.
+  if (o.minPieces) return `Buy any ${o.minPieces}`;
   return `Shop for ${rupees(o.minSubtotal)}`;
 }
 /** Cart rewards a buyer can work towards, smallest step first. Piece-count steps come before cart-value ones. */

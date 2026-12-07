@@ -64,3 +64,9 @@ export function withBrand(name: string, brand?: string | null) {
 export function sizeKey(s: string) {
   return s.replace(/\s*\([^)]*\)\s*$/, "").trim() || s;
 }
+
+/** Grid columns that fit a count of tiles (so 3 tiles fill a row instead of leaving a 4th gap). Full class names, for Tailwind. */
+export function colsFor(n: number, max = 4) {
+  const c = Math.max(1, Math.min(n, max));
+  return { 1: "lg:grid-cols-1", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" }[c] ?? "lg:grid-cols-4";
+}

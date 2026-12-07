@@ -64,15 +64,20 @@ export function LoginForm({ next, google, initialError = "" }: { next: string; g
   return (
     <div className="card-pop w-full max-w-md p-6">
       <h1 className="text-3xl">{title}</h1>
+      {/* Sent here by a wishlist heart: say why, so the login page isn't a surprise. */}
+      {/[?&]wish=/.test(next) && !sentTo && <p className="mt-2 text-sm text-ink-soft" data-testid="login-why">Log in to save items to your wishlist. It takes a minute, and your heart tap is kept.</p>}
       {!sentTo && mode !== "forgot" && google && <div className="mt-4"><GoogleButton next={next} /><Or /></div>}
 
       {mode === "code" && !sentTo && (
         <form className={`${google ? "" : "mt-4"} space-y-4`} onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await requestOtp(input); if (!r.error) { setSentTo(r.identifier!); setDevCode(r.devCode); } return r; }); }}>
           <p className="text-sm text-ink-soft">We&apos;ll send you a 6-digit code. New here? The same code creates your account.</p>
-          <div><label className="label" htmlFor="id">Email or mobile number</label><input id="id" className="input" required autoComplete="username" value={input} onChange={(e) => setInput(e.target.value)} /></div>
+          <div><label className="label" htmlFor="id">Email or mobile number</label><input id="id" className="input" required autoComplete="username" inputMode={/^[+\d\s]+$/.test(input) && input.length > 0 ? "tel" : "text"} value={input} onChange={(e) => setInput(e.target.value)} /></div>
           <Err text={error} />
           <button className="btn btn-primary w-full" disabled={busy}><Spin on={busy} />Send login code</button>
-          <button type="button" className="min-h-11 w-full text-sm font-medium underline" onClick={() => go("password")}>Log in with a password instead</button>
+          <div className="flex flex-wrap justify-between gap-x-4">
+            <button type="button" className="min-h-11 text-sm font-medium underline" onClick={() => go("password")}>Log in with a password instead</button>
+            <button type="button" className="min-h-11 text-sm font-medium underline" onClick={() => go("forgot")}>Forgot password?</button>
+          </div>
         </form>
       )}
       {mode === "code" && sentTo && (

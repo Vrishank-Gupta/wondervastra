@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Heart, KeyRound, LogOut, MapPin, Package } from "lucide-react";
-import { requireCustomer } from "@/lib/auth";
+import { getCustomer } from "@/lib/auth";
 import { logout } from "../login/actions";
 
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
-  const c = await requireCustomer();
+  // Logged out: each page sends the shopper to log in and back to that page (not just /account).
+  const c = await getCustomer();
+  if (!c) return <>{children}</>;
   const link = "flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-sm font-medium hover:bg-sand";
   return (
     <div className="container-x py-6">

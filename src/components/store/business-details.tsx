@@ -14,7 +14,7 @@ export function BusinessDetails({ settings }: { settings: StoreSettings }) {
     ...(b.grievanceOfficer ? [["Grievance officer", <>{b.grievanceOfficer}{b.email ? <>, <a href={`mailto:${b.email}`}>{b.email}</a></> : null}</>] as [string, React.ReactNode]] : []),
   ];
   return (
-    <dl className="not-prose mt-4 grid grid-cols-1 gap-x-6 gap-y-2 border border-line p-4 text-sm sm:grid-cols-[10rem_1fr]">
+    <dl className="not-prose mt-4 grid grid-cols-1 items-baseline gap-x-6 gap-y-2 border border-line p-4 text-sm sm:grid-cols-[10rem_1fr]">
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="font-semibold">{k}</dt>

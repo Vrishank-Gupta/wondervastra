@@ -1,3 +1,4 @@
+import { colsFor } from "@/lib/utils";
 import { BadgeCheck, Banknote, FileText, Lock, MessageCircle, PackageCheck, RotateCcw, Truck } from "lucide-react";
 import { business } from "@/lib/business";
 import { capabilities } from "@/lib/capabilities";
@@ -51,7 +52,7 @@ export function ShopWithConfidence({ settings, brands, compact = false }: { sett
     <section aria-labelledby="confidence" className={compact ? "mt-10" : "container-x pt-12 sm:pt-16"} data-testid="shop-with-confidence">
       <h2 id="confidence" className={compact ? "text-2xl" : "text-3xl sm:text-4xl"}>Shop with confidence</h2>
       {/* On the home page, two across on phones (icon over text) so the five promises don't fill several screens. */}
-      <div className={`mt-4 grid gap-2 sm:gap-3 ${compact ? "sm:grid-cols-2" : "grid-cols-2 lg:grid-cols-3"}`}>
+      <div className={`mt-4 grid gap-2 sm:gap-3 ${compact ? "sm:grid-cols-2" : `grid-cols-2 ${colsFor(points.length, 5)}`}`}>
         {points.map((x) => (
           <div key={x.title} className={`flex gap-3 border border-line bg-white ${compact ? "p-4" : "flex-col p-3 sm:flex-row sm:p-4"}`}>
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-pine-soft text-pine"><x.icon size={20} aria-hidden /></span>

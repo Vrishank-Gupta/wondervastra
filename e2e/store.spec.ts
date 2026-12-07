@@ -903,7 +903,8 @@ test("round 3: Delhi NCR delivery area, discount ladder, open-ended sale, WhatsA
   await page.locator("#size-picker").getByRole("button", { name: String(sizes[1].option1), exact: true }).click();
   await expect(page.getByText(`Size ${sizes[1].option1} in Navy is sold out`)).toBeVisible();
   await expect(page.getByText("This size is in stock in Grey Melange, Maroon.")).toBeVisible();
-  await expect(page.getByText(new RegExp(`In stock: .*${String(sizes[0].option1).replace(/[()]/g, "\\$&")}`))).toBeVisible();
+  // The sizes still in stock are buttons to switch to.
+  await expect(page.getByTestId("in-stock-sizes").getByRole("button", { name: String(sizes[0].option1), exact: true })).toBeVisible();
   await page.getByLabel(`Get a message the moment size ${sizes[1].option1} is back:`).fill("buyer.size@example.com");
   await page.getByRole("button", { name: "Notify me" }).click();
   await expect(page.getByText("You're on the list")).toBeVisible();

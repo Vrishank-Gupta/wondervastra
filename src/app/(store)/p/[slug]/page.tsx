@@ -1,4 +1,5 @@
 import { siblingsOf } from "@/lib/siblings";
+import { familyOf, varied } from "@/lib/variety";
 import { cheapestSet } from "@/lib/sets";
 import { abs, breadcrumbs, faqPage, JsonLd, returnPolicy, shippingDetails } from "@/lib/seo";
 import { guideProducts } from "@/lib/guides";
@@ -59,8 +60,12 @@ export default async function ProductPage({ params, searchParams }: Props) {
   const isCombo = Boolean(p.packs?.length) || variants.some((v) => readyPackPieces(v.option2) != null);
   const [settings, cards, wished, offers, [facts]] = await Promise.all([getSettings(), getAllCards(), wishedIds(), getLiveOffers(), guideProducts(p.slug)]);
   const faq = facts ? productFaq(facts, settings, { returnable: p.returnable }) : [];
-  const related = cards.filter((c) => c.categoryId === p.categoryId && c.id !== p.id && c.inStock).slice(0, 4);
-  const sameBrand = brand ? cards.filter((c) => c.brandId === brand.id && c.id !== p.id && c.categoryId !== p.categoryId && c.inStock).slice(0, 4) : [];
+  // Other products, not this one's other colours, ages or packs (they're in its row of links already).
+  const fam = familyOf(p.name);
+  const others = cards.filter((c) => c.id !== p.id && c.inStock && familyOf(c.name) !== fam);
+  const related = varied([...others.filter((c) => c.categoryId === p.categoryId), ...others.filter((c) => c.categoryId !== p.categoryId && c.brandId === p.brandId), ...others], 40)
+    .filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i).slice(0, 4);
+  const sameBrand = brand ? varied(others.filter((c) => c.brandId === brand.id && c.categoryId !== p.categoryId && !related.some((r) => r.id === c.id)), 4) : [];
   const avg = reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : 0;
   const minPrice = variants.length ? Math.min(...variants.map((v) => v.price)) : p.price;
 

@@ -42,9 +42,10 @@ export default async function StoreLayout({ children }: { children: React.ReactN
       {/* Store-wide promises that product cards and the cart show while they're true (lib/perks.ts, globals.css). */}
       <div className="contents" data-ship24={perks(settings).fastShipping ? "" : undefined} data-cod={settings.codEnabled ? "" : undefined}>
       {previewMode() && <div className="bg-madder px-4 py-2 text-center text-xs font-bold tracking-[0.08em] text-white uppercase">{PREVIEW_MESSAGE}</div>}
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-ink focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-white">Skip to content</a>
       <Header categories={nav} announcements={announcements} loggedIn={Boolean(customer)} winter={settings.winterLook} sale={promoBar?.name} ribbon={promoBar ? <PromoRibbon promo={promoBar} /> : undefined} />
       {/* data-promo switches on campaign-only touches (e.g. the sticker on product cards) via CSS. */}
-      <main data-promo={promoBar ? "on" : undefined}>{children}</main>
+      <main id="main" tabIndex={-1} className="outline-none" data-promo={promoBar ? "on" : undefined}>{children}</main>
       <Footer categories={nav.filter((c) => !c.parentId)} settings={settings} />
       <MobileTabBar loggedIn={Boolean(customer)} />
       <WhatsAppFab number={settings.whatsappNumber} />

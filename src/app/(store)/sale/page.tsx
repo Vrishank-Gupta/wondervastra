@@ -1,3 +1,4 @@
+import { colsFor } from "@/lib/utils";
 import type { Metadata } from "next";
 import { activePromo } from "@/lib/promo";
 import { PromoHero } from "@/components/store/promo-hero";
@@ -44,7 +45,7 @@ export default async function SalePage({ searchParams }: { searchParams: Promise
               <h1 className="text-6xl sm:text-8xl">Winter Sale</h1>
               <p className="mt-2 max-w-2xl text-white/90">On every listing: {maxOff > 0 ? <>up to <b>{maxOff}% below MRP</b>, </> : null}with extra savings when you pick more pieces. Free delivery on every order.</p>
             </>}
-          <div className="mt-5 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <div className={`mt-5 grid gap-3 md:grid-cols-2 ${colsFor(sales.length)}`}>
             {sales.map((s) => (
               <div key={s.id} className="flex bg-white text-ink flex-col gap-2 p-4">
                 <p className="font-display text-2xl">{s.name}</p>

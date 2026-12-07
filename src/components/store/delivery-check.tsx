@@ -76,6 +76,7 @@ export function AreaWaitlist({ pincode, place, defaultContact = "", compact = fa
 export function DeliveryCheck({ area, restricted, days }: { area: string; restricted: boolean; days: string }) {
   const { pin, result, checking, check } = usePincode();
   const [draft, setDraft] = useState("");
+  const [pinError, setPinError] = useState(false);
   const [editing, setEditing] = useState(false);
   useEffect(() => { setDraft(pin); }, [pin]);
   const failed = Boolean(pin) && !checking && !result;
@@ -84,9 +85,14 @@ export function DeliveryCheck({ area, restricted, days }: { area: string; restri
     <div className="mt-5 border border-line p-3" data-testid="delivery-check">
       <p className="flex items-center gap-2 text-[13px] font-bold tracking-[0.08em] uppercase"><MapPin size={16} aria-hidden /> Delivery</p>
       {showForm ? (
-        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (/^[1-9]\d{5}$/.test(draft)) { check(draft); setEditing(false); } }}>
-          <input aria-label="Your pincode" className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} pattern="[1-9][0-9]{5}" title="6-digit pincode" required placeholder="Enter your pincode" value={draft} onChange={(e) => setDraft(e.target.value.replace(/\D/g, ""))} />
-          <button className="btn btn-white shrink-0">Check</button>
+        <form noValidate className="mt-2" onSubmit={(e) => { e.preventDefault(); if (/^[1-9]\d{5}$/.test(draft)) { setPinError(false); check(draft); setEditing(false); } else setPinError(true); }}>
+          <div className="flex gap-2">
+            <input aria-label="Your pincode" className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} placeholder="Enter your pincode" value={draft} aria-invalid={pinError || undefined} aria-describedby={pinError ? "pin-check-err" : undefined}
+              onChange={(e) => { setDraft(e.target.value.replace(/\D/g, "")); setPinError(false); }} />
+            <button className="btn btn-white shrink-0">Check</button>
+          </div>
+          {/* Our own message, not the browser's small bubble. */}
+          {pinError && <p id="pin-check-err" className="mt-1 text-xs font-medium text-clay" role="alert">Enter a 6-digit pincode, like 110016.</p>}
         </form>
       ) : checking || !result ? (
         <p className="mt-2 flex items-center gap-2 text-sm text-ink-soft"><Loader2 size={15} className="animate-spin" aria-hidden /> Checking {pin}…</p>

@@ -36,8 +36,10 @@ export default async function GuidePage({ params }: Props) {
   const slug = (await params).slug as GuideSlug;
   const g = find(slug);
   if (!g) notFound();
-  const [all, s, offers] = await Promise.all([guideProducts(), getSettings(), getLiveOffers()]);
-  const kids = all.filter((p) => p.kids), men = all.filter((p) => !p.kids);
+  const [everything, s, offers] = await Promise.all([guideProducts(), getSettings(), getLiveOffers()]);
+  // These guides are about thermals: leave out pants, night suits, socks, innerwear and combos.
+  const all = everything.filter((p) => /thermal|warmer/i.test(`${p.categorySlug} ${p.categoryName} ${p.name}`));
+  const kids = all.filter((p) => p.kids), men = all.filter((p) => !p.kids && !/women|ladies/i.test(`${p.categorySlug} ${p.name}`));
   const tiers = offerTiers(offers).filter((t) => t.minPieces > 0);
   const offerLine = tiers.length ? `Buy more and save more: ${tiers.map((t) => `${t.minPieces} pieces ${t.reward.replace(/ off.*$/, "")}`).join(", ")} extra off, on top of prices already below MRP.` : "";
   const faq: { q: string; a: string }[] = [];

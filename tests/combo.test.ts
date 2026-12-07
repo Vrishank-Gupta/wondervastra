@@ -32,7 +32,7 @@ describe("pick any 3 / 4 / 5", () => {
   });
   it("shows every step with what's reached", () => {
     const t = cart([line("a", 10000, 4)]).tiers;
-    expect(t.map((x) => `${x.label}:${x.reward}:${x.reached}`)).toEqual(["Pick any 3:3% off:true", "Pick any 4:4% off:true", "Pick any 5:5% off:false"]);
+    expect(t.map((x) => `${x.label}:${x.reward}:${x.reached}`)).toEqual(["Buy any 3:3% off:true", "Buy any 4:4% off:true", "Buy any 5:5% off:false"]);
   });
 });
 

@@ -76,7 +76,12 @@ export function PackBuilder({ productId, name, packs, singles, variants, sizeLab
   const ready = Boolean(size) && slots.length === n;
   const go = (open: boolean) => {
     if (!size) { setError(`Please select a ${sizeLabel.toLowerCase()} first.`); document.getElementById("pack-size")?.scrollIntoView({ behavior: "smooth", block: "center" }); return false; }
-    if (slots.length < n) { setError(`Pick ${n - slots.length} more ${n - slots.length === 1 ? "colour" : "colours"} for your ${label.toLowerCase()}.`); return false; }
+    if (slots.length < n) {
+      setError(`Pick ${n - slots.length} more ${n - slots.length === 1 ? "colour" : "colours"} for your ${label.toLowerCase()}.`);
+      // The tap came from the bottom bar: bring the colours (and the message) into view.
+      document.querySelector('[data-testid="pack-colours"]')?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return false;
+    }
     const counts = new Map<string, number>();
     for (const c of slots) counts.set(c, (counts.get(c) ?? 0) + 1);
     const lines = [...counts].map(([c, q]) => ({ v: v(size, c), q })).filter((x) => x.v);
@@ -87,10 +92,14 @@ export function PackBuilder({ productId, name, packs, singles, variants, sizeLab
     return true;
   };
 
+  // Steps numbered by what's actually shown: 1. How many (if a choice), 2. Size (if a choice), 3. Colours.
+  const shownSteps = [options.length > 1, sizes.length > 1 || sizes[0] !== "Free size", true];
+  const step = (i: number) => (shownSteps.filter(Boolean).length > 1 ? `${shownSteps.slice(0, i + 1).filter(Boolean).length}. ` : "");
   return (
     <div data-testid="pack-builder">
-      <fieldset className="mt-5">
-        <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">1. How many pieces?</legend>
+      {/* One pack size only (Pick any 3): nothing to choose, so no step for it. */}
+      {options.length > 1 && <fieldset className="mt-5">
+        <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{step(0)}How many pieces?</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {options.map((k) => {
             const p = priceOf(k), off = k.pieces > 1 ? k.pieces * one(size) - p : 0;
@@ -105,12 +114,12 @@ export function PackBuilder({ productId, name, packs, singles, variants, sizeLab
             );
           })}
         </div>
-      </fieldset>
+      </fieldset>}
 
       {sizes.length === 1 && sizes[0] === "Free size" && <p data-testid="free-size" className="mt-5 text-xs font-bold tracking-[0.08em] uppercase">{sizeLabel}: <span className="font-semibold normal-case tracking-normal text-ink-soft">Free size</span></p>}
       {(sizes.length > 1 || sizes[0] !== "Free size") && (
         <fieldset id="pack-size" className="mt-5">
-          <legend className="mb-2 flex w-full items-center justify-between gap-3 text-xs font-bold tracking-[0.08em] uppercase"><span>2. {size ? sizeLabel : `Select ${sizeLabel.toLowerCase()}`}</span><span className="tracking-normal normal-case">{sizeGuide}</span></legend>
+          <legend className="mb-2 flex w-full items-center justify-between gap-3 text-xs font-bold tracking-[0.08em] uppercase"><span>{step(1)}{size ? sizeLabel : `Select ${sizeLabel.toLowerCase()}`}</span><span className="tracking-normal normal-case">{sizeGuide}</span></legend>
           <div className="flex flex-wrap gap-2">
             {sizes.map((s) => {
               const out = inSize(s) < n;
@@ -127,7 +136,7 @@ export function PackBuilder({ productId, name, packs, singles, variants, sizeLab
       )}
 
       <fieldset className="mt-5" data-testid="pack-colours">
-        <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{sizes.length > 1 || sizes[0] !== "Free size" ? "3" : "2"}. Pick a colour for each piece <span className="tracking-normal normal-case text-ink-soft" aria-live="polite">({slots.length} of {n} chosen)</span></legend>
+        <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{step(2)}Pick a colour for each piece <span className="tracking-normal normal-case text-ink-soft" aria-live="polite">({slots.length} of {n} chosen)</span></legend>
         <ol className="mb-3 flex flex-wrap gap-2" aria-label="Your pack">
           {Array.from({ length: n }).map((_, i) => {
             const c = slots[i];
