@@ -63,7 +63,7 @@ test("browse, search, cart nudges, coupon, simulated payment, confirmation", asy
   await page.getByLabel("WhatsApp number").fill(b.phone);
   await page.getByLabel("Email").fill(b.email);
   await page.getByLabel("Full name").fill(b.name);
-  await page.getByLabel("House no, building, street").fill(addr.line1);
+  await page.getByLabel("Address (house no., building, street)").fill(addr.line1);
   await page.getByLabel("Pincode").fill(addr.pincode);
   await page.getByLabel("City").fill(addr.city);
   await page.getByLabel("State").selectOption(addr.state);
@@ -1516,7 +1516,13 @@ test("audit fixes: contact form emails support, checkout lists missing fields an
     expect(states.filter((x) => x !== "Select state")).toEqual(["Delhi", "Haryana", "Uttar Pradesh"]);
     await expect(page.getByText("Total").first()).toBeVisible();
     await page.locator("form[novalidate]").evaluate((f) => (f as HTMLFormElement).requestSubmit());
-    await expect(page.getByRole("alert").filter({ hasText: "Please fill in:" }).first()).toContainText("Full name");
+    // Each field that needs fixing says so under it, and the top message counts them.
+    await expect(page.getByRole("alert").filter({ hasText: /Please fix the \d+ fields marked in red/ }).first()).toBeVisible();
+    await expect(page.locator("#name-err")).toHaveText("Enter your full name");
+    await expect(page.getByLabel("Full name")).toHaveAttribute("aria-invalid", "true");
+    // Typing clears that field's message.
+    await page.getByLabel("Full name").fill("Asha");
+    await expect(page.locator("#name-err")).toHaveCount(0);
     // Each checkout step is recorded, with what stopped the buyer.
     await expect.poll(async () => (await rows("select type, label from site_events where type in ('checkout_submit','checkout_blocked') order by created_at desc limit 5")).map((r) => `${r.type}:${r.label}`).join("|"), { timeout: 10000 })
       .toMatch(/checkout_blocked:Missing: .*Full name/);
@@ -2311,7 +2317,7 @@ test("new ranges: sub-categories with sizes, a make-your-own pack, Men/Women/Kid
     await expect(pb.getByRole("alert")).toHaveText("Your pack of 3 is full. Tap × on a piece to change it.");
     await pb.getByTestId("pack-add").click();
     const drawer = page.getByRole("dialog", { name: "Your cart" });
-    await expect(drawer.getByText("Pack price")).toBeVisible();
+    await expect(drawer.getByText("Pack price", { exact: true })).toBeVisible();
     await page.goto("/cart");
     await expect(page.getByTestId("pack-saving")).toContainText("−₹98");
     const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("vv_cart") ?? "[]") as { variantId: string; qty: number }[]);
@@ -2350,7 +2356,7 @@ test("admin sees checkout step by step, with what stopped buyers", async ({ page
   await page.goto("/checkout");
   await expect(page.getByText("Total").first()).toBeVisible();
   await page.locator("form[novalidate]").evaluate((f) => (f as HTMLFormElement).requestSubmit());
-  await expect(page.getByRole("alert").filter({ hasText: "Please fill in:" }).first()).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: /Please fix/ }).first()).toBeVisible();
   await expect.poll(async () => (await rows("select count(*) n from site_events where type='checkout_blocked'"))[0].n, { timeout: 10000 }).toBeGreaterThan(0);
   await adminLogin(page);
   await page.goto("/admin/analytics?d=1");
@@ -2575,4 +2581,22 @@ test("ages as separate listings: an Age row to hop between them, the size guide 
   await page.getByRole("button", { name: /add to cart/i }).first().click();
   await expect(page.getByText("Please select a size first.")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("vv_cart") ?? "[]").length)).toBe(1);
+});
+
+test("a pick-any-3 pack shows as one group in the cart, and taking one out says what it costs", async ({ page }) => {
+  const cat = await one("select category_id c, brand_id b from products where slug='rupa-thermal-bottom'");
+  const now = Date.now();
+  await db.execute("delete from variants where product_id='e2e-pick3'"); await db.execute("delete from product_images where product_id='e2e-pick3'"); await db.execute("delete from products where id='e2e-pick3'");
+  await db.execute({ sql: "insert into products (id,name,slug,category_id,brand_id,status,price,packs,min_pieces,delivery_mode,created_at,updated_at) values ('e2e-pick3','E2E Pant – Pick any 3','e2e-pick3',?,?,'active',89900,?,3,'free',?,?)", args: [cat.c, cat.b, JSON.stringify([{ pieces: 3, price: 157500 }]), now, now] });
+  await db.execute("insert into product_images (id,product_id,url,alt,sort_order) values ('i-e2e-pick3','e2e-pick3','/icon.svg','pick',0)");
+  for (const c of ["White", "Black", "Red"]) await db.execute({ sql: "insert into variants (id,product_id,option1,option2,stock) values (?,?,'Free size',?,5)", args: [`v-pick-${c}`, "e2e-pick3", c] });
+  await page.goto("/cart");
+  await page.evaluate(() => localStorage.setItem("vv_cart", JSON.stringify(["White", "Black", "Red"].map((c) => ({ variantId: `v-pick-${c}`, qty: 1 })))));
+  await page.goto("/cart");
+  const pack = page.getByTestId("cart-pack");
+  await expect(pack).toContainText("3 pieces");
+  await expect(pack).toContainText("you save");
+  await expect(pack).toContainText("₹1,575");
+  await pack.getByRole("button", { name: /^Remove Red from .*E2E Pant – Pick any 3/ }).click();
+  await expect(page.getByTestId("pack-short")).toContainText("add 1 more colour");
 });

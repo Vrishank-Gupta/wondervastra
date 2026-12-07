@@ -17,12 +17,12 @@ function parse(v: string | null): CartItem[] {
 }
 
 /** "Send this cart on WhatsApp": a family member opens the link and pays. */
-export function ShareCart({ total }: { total: number | null }) {
+export function ShareCart({ total, freeDelivery = true }: { total: number | null; freeDelivery?: boolean }) {
   const { items } = useCart();
   const [copied, setCopied] = useState(false);
   if (!items.length) return null;
   const pieces = items.reduce((a, i) => a + i.qty, 0);
-  const text = () => `My WonderVastra cart: ${pieces} ${pieces === 1 ? "piece" : "pieces"}${total ? `, ${money(total)} with free delivery` : ""}. Open it and order here: ${cartLink(items)}`;
+  const text = () => `My WonderVastra cart: ${pieces} ${pieces === 1 ? "piece" : "pieces"}${total ? `, ${money(total)}${freeDelivery ? " with free delivery" : ""}` : ""}. Open it and order here: ${cartLink(items)}`;
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="share-cart">
       <a className="btn btn-white btn-sm" href={`https://wa.me/?text=${encodeURIComponent(text())}`} target="_blank" rel="noopener noreferrer" onClick={() => track("share_cart", "whatsapp")}>

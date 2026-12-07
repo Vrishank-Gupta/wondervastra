@@ -29,7 +29,7 @@ export function OfferProgress({ quote }: { quote: Quote }) {
       {unlocked && <p className="flex items-center gap-2 text-sm font-semibold text-pine"><PartyPopper size={16} aria-hidden className="shrink-0" /> {unlocked}</p>}
       {n ? (
         <p className="flex items-center gap-2 text-sm"><ShoppingBag size={16} aria-hidden className="shrink-0" /><span>{n.piecesLeft > 0
-          ? <>Add <b>{n.piecesLeft} more {n.piecesLeft === 1 ? "piece" : "pieces"}</b> to get <b>{nextReward}</b></>
+          ? <>Add <b>{n.piecesLeft} more {(quote.offerPieces ?? quote.pieces) < quote.pieces ? "single " : ""}{n.piecesLeft === 1 ? "piece" : "pieces"}</b> to get <b>{nextReward}</b>{(quote.offerPieces ?? quote.pieces) < quote.pieces && <span className="block text-xs text-ink-soft">Packs and combos are already at a combo price, so they don&apos;t count.</span>}</>
           : <>Add <b>{money(n.remaining)}</b> more to get <b>{nextReward}</b></>}</span></p>
       ) : null}
       {n ? (

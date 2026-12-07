@@ -42,6 +42,12 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [pinNote, setPinNote] = useState("");
+  /** A message under each field that needs fixing, by field id. Cleared as soon as that field changes. */
+  const [fe, setFe] = useState<Record<string, string>>({});
+  const fieldErr = (id: string) => fe[id] ? <p id={`${id}-err`} className="mt-1 text-xs font-medium text-clay">{fe[id]}</p> : null;
+  const inv = (id: string) => (fe[id] ? { "aria-invalid": true, "aria-describedby": `${id}-err` } : {});
+  /** City and state the pincode filled in (so a new pincode can replace them, but never what the buyer typed). */
+  const auto = useRef({ city: "", state: "" });
   const [area, setArea] = useState<PinResult | null>(null);
 
   const { quote } = useQuote(items, { coupon, paymentMethod: method, email, phone, enabled: ready });
@@ -65,31 +71,52 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
       setArea(d);
       if (d.serviceable) rememberPin(pincode);
       track("checkout_pincode", d.serviceable ? "Delivers here" : `Outside area: ${pincode}`);
-      const town = d.place ?? d.city;
-      if (!town) { setPinNote(""); return; }
-      setCity((c) => c || town);
-      if (d.state && STATES.includes(d.state)) setState((s) => s || d.state!);
-      setPinNote(d.state ? `${town}, ${d.state}` : town);
+      const place = d.place ?? d.city;
+      if (!place) { setPinNote(""); return; }
+      // Delhi's pincodes name a district ("South West Delhi"); addresses say New Delhi.
+      const town = d.state === "Delhi" ? "New Delhi" : place;
+      // A new pincode replaces what the last one filled in, but never what the buyer typed themselves.
+      setCity((c) => (!c || c === auto.current.city ? town : c));
+      const allowed = (states ?? STATES).includes(d.state ?? "");
+      setState((s) => (!s || s === auto.current.state ? (allowed ? d.state! : "") : s));
+      auto.current = { city: town, state: allowed ? d.state! : "" };
+      setFe((f) => { const { city: _c, state: _s, ...rest } = f; return rest; });
+      setPinNote(d.state ? `${place}, ${d.state}` : place);
     });
     return () => { live = false; };
   }, [pincode]);
   const outside = Boolean(area && area.pincode === pincode && !area.serviceable);
 
+  /** Brings a field into view (clear of the sticky Pay bar) and puts the cursor in it. */
+  const focusField = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView({ behavior: "smooth", block: "center" }); el?.focus({ preventScroll: true }); };
+  /** Editing a field clears its message, and the top message once nothing is left to fix. */
+  const edited = (id: string) => setFe((f) => {
+    if (!f[id]) return f;
+    const { [id]: _gone, ...rest } = f;
+    if (!Object.keys(rest).length) setError("");
+    return rest;
+  });
+
   async function placeOrder(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     track("checkout_submit", method === "cod" ? "Cash on delivery" : "Pay online");
     if (!quote) { track("checkout_blocked", "Price still loading"); return; }
-    // One clear message listing what's missing, instead of the browser's small bubble.
-    const bad = [...e.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select, textarea")].filter((el) => !el.checkValidity());
+    // Delivery area first: no point filling the rest for an address we can't reach.
+    if (outside) { track("checkout_blocked", `Outside area: ${pincode}`); setError(`We don't deliver to ${pincode} yet. Please use an address in ${deliveryArea}.`); focusField("pincode"); return; }
+    // A message under each field that needs fixing (not the browser's small bubble), and the first one in view.
+    const bad = [...e.currentTarget.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select, textarea")].filter((el) => el.id && !el.checkValidity());
     if (bad.length) {
-      const name = (el: HTMLElement) => (document.querySelector(`label[for="${el.id}"]`)?.textContent ?? el.getAttribute("aria-label") ?? el.id).replace(/\s*\(optional\)/i, "").trim();
-      const missing = bad.map((el) => (el.validity.valueMissing ? name(el) : `${name(el)} (check the format)`));
-      setError(`Please fill in: ${missing.join(", ")}.`);
-      track("checkout_blocked", `Missing: ${missing.join(", ")}`);
-      bad[0].focus();
+      const label = (el: HTMLElement) => (document.querySelector(`label[for="${el.id}"]`)?.textContent ?? el.id).replace(/\s*\(optional\)/i, "").trim().toLowerCase();
+      const msg = (el: HTMLInputElement | HTMLSelectElement) => el.validity.valueMissing
+        ? (el.tagName === "SELECT" ? "Choose your state" : `Enter your ${label(el)}`)
+        : ({ phone: "Enter a 10-digit mobile number", email: "Enter an email like name@gmail.com", pincode: "Enter a 6-digit pincode" } as Record<string, string>)[el.id] ?? `Check your ${label(el)}`;
+      setFe(Object.fromEntries(bad.map((el) => [el.id, msg(el)])));
+      setError(bad.length === 1 ? "Please fix the field marked in red." : `Please fix the ${bad.length} fields marked in red.`);
+      // The admin's checkout report shows these in words ("Missing: Full name, Pincode").
+      track("checkout_blocked", `Missing: ${bad.map((el) => (document.querySelector(`label[for="${el.id}"]`)?.textContent ?? el.id).replace(/\s*\(optional\)/i, "").trim()).join(", ")}`);
+      focusField(bad[0].id);
       return;
     }
-    if (outside) { track("checkout_blocked", `Outside area: ${pincode}`); setError(`We don't deliver to ${pincode} yet. Please use an address in ${deliveryArea}.`); document.getElementById("pincode")?.focus(); return; }
     setBusy(true); setError("");
     try {
       const res = await fetch("/api/checkout/create", {
@@ -139,9 +166,13 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
       track("payment_open", "Payment window opened");
       rzp.open();
     } catch (err) {
-      track("checkout_blocked", (err as Error).message);
-      setError((err as Error).message);
+      const m = (err as Error).message;
+      track("checkout_blocked", m);
+      setError(m);
       setBusy(false);
+      // The server's own checks name a field: mark it and take the buyer there.
+      const id = /mobile|phone/i.test(m) ? "phone" : /email/i.test(m) ? "email" : /pincode/i.test(m) ? "pincode" : /state/i.test(m) ? "state" : /city/i.test(m) ? "city" : /name/i.test(m) ? "name" : /address|street/i.test(m) ? "line1" : null;
+      if (id) { setFe((f) => ({ ...f, [id]: m })); focusField(id); }
     }
   }
 
@@ -162,7 +193,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
               {quote?.views.map((l) => (
                 <li key={l.variantId} className="flex gap-2.5">
                   <span className="relative h-16 w-13 shrink-0 overflow-hidden rounded-sm border border-line">{l.image && <Image src={l.image} alt="" fill sizes="52px" className="object-cover" />}</span>
-                  <span className="min-w-0 flex-1 text-sm"><b className="line-clamp-1">{l.name}</b><span className="block text-xs text-ink-soft">{[shownLabel(l.name, l.variantLabel), `× ${l.qty}`].filter(Boolean).join(" ")}</span>{l.issue && <span className="block text-xs font-medium text-clay">{l.issue}</span>}</span>
+                  <span className="min-w-0 flex-1 text-sm"><b className="line-clamp-2 leading-snug">{l.name}</b><span className="block text-xs text-ink-soft">{[shownLabel(l.name, l.variantLabel), `× ${l.qty}`].filter(Boolean).join(" ")}</span>{l.issue && <span className="block text-xs font-medium text-clay">{l.issue}</span>}</span>
                   <b className="text-sm">{money(l.lineTotal)}</b>
                 </li>
               ))}
@@ -181,7 +212,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
       {simulated && (
         <p className="mb-4 flex items-start gap-2 rounded-sm border border-line bg-sand-soft p-3 text-sm font-medium"><AlertTriangle size={18} aria-hidden className="shrink-0" /> Test mode: Razorpay keys aren&apos;t set, so online payment is simulated and no money moves.</p>
       )}
-      <form onSubmit={placeOrder} onFocus={() => { if (!typed.current) { typed.current = true; track("checkout_typing", "Started filling details"); } }} noValidate className="grid gap-6 pb-24 lg:grid-cols-[1fr_24rem] lg:pb-0">
+      <form onSubmit={placeOrder} onFocus={() => { if (!typed.current) { typed.current = true; track("checkout_typing", "Started filling details"); } }} noValidate className="grid gap-6 pb-24 lg:grid-cols-[1fr_24rem] lg:pb-0 [&_.input]:scroll-mb-36 lg:[&_.input]:scroll-mb-6">
         <div className="space-y-5">
           {/* On phones the full summary sits below the form, so what's being bought is one tap away at the top. */}
           {quote && (
@@ -193,15 +224,16 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
               <div className="space-y-3 border-t border-line p-4">
                 {itemList}
                 {quote.totalSavings > 0 && <p className="text-sm font-semibold text-pine">You save {money(quote.totalSavings)} on this order</p>}
-                <p className="text-xs text-ink-soft">Coupon code and full price breakdown are at the bottom, above the Pay button.</p>
+                <p className="text-xs text-ink-soft">{(quote as typeof quote & { couponsLive?: boolean }).couponsLive === false ? "The full price breakdown is at the bottom, above the Pay button." : "Coupon code and full price breakdown are at the bottom, above the Pay button."}</p>
               </div>
             </details>
           )}
           <section className="card p-4 sm:p-5">
             <h2 className="mb-3 text-xl">Contact</h2>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div><label className="label" htmlFor="phone">WhatsApp number</label><input id="phone" className="input" type="tel" inputMode="numeric" autoComplete="tel-national" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="10-digit mobile" /></div>
-              <div><label className="label" htmlFor="email">Email</label><input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" /></div>
+              <div><label className="label" htmlFor="phone">WhatsApp number</label><input id="phone" className="input" type="tel" inputMode="numeric" autoComplete="tel-national" required pattern="[6-9][0-9]{9}" maxLength={14} {...inv("phone")} value={phone}
+                onChange={(e) => { const d = e.target.value.replace(/\D/g, ""); setPhone(d.length > 10 ? d.replace(/^(91|0)/, "").slice(-10) : d); edited("phone"); }} placeholder="10-digit mobile" />{fieldErr("phone")}</div>
+              <div><label className="label" htmlFor="email">Email</label><input id="email" className="input" type="email" autoComplete="email" required {...inv("email")} value={email} onChange={(e) => { setEmail(e.target.value.trim()); edited("email"); }} placeholder="you@email.com" />{fieldErr("email") ?? <p className="mt-1 text-xs text-ink-soft">For your bill and order updates.</p>}</div>
             </div>
             <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 size-4 accent-ink" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} /> Send me order updates and tracking links on WhatsApp</label>
           </section>
@@ -219,11 +251,11 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
               </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2"><label className="label" htmlFor="name">Full name</label><input id="name" className="input" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} /></div>
-              <div className="sm:col-span-2"><label className="label" htmlFor="line1">House no, building, street</label><input id="line1" className="input" autoComplete="address-line1" required value={line1} onChange={(e) => setLine1(e.target.value)} /></div>
+              <div className="sm:col-span-2"><label className="label" htmlFor="name">Full name</label><input id="name" className="input" autoComplete="name" required {...inv("name")} value={name} onChange={(e) => { setName(e.target.value); edited("name"); }} />{fieldErr("name")}</div>
+              <div className="sm:col-span-2"><label className="label" htmlFor="line1">Address (house no., building, street)</label><input id="line1" className="input" autoComplete="address-line1" required {...inv("line1")} value={line1} onChange={(e) => { setLine1(e.target.value); edited("line1"); }} />{fieldErr("line1")}</div>
               <div className="sm:col-span-2"><label className="label" htmlFor="line2">Area, landmark <span className="font-normal text-ink-soft">(optional)</span></label><input id="line2" className="input" autoComplete="address-line2" value={line2} onChange={(e) => setLine2(e.target.value)} /></div>
-              <div><label className="label" htmlFor="pincode">Pincode</label><input id="pincode" className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required pattern="[1-9][0-9]{5}" title="6-digit pincode" value={pincode} onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))} aria-invalid={outside || undefined} aria-describedby={outside ? "pin-outside" : undefined} />{pinNote && !outside && <p className="mt-1 text-xs font-medium text-pine">{pinNote} · we deliver here{area?.eta && area.pincode === pincode ? `, free delivery by ${etaLabel(area.eta)}` : ""}</p>}</div>
-              <div><label className="label" htmlFor="city">City</label><input id="city" className="input" autoComplete="address-level2" required value={city} onChange={(e) => setCity(e.target.value)} /></div>
+              <div><label className="label" htmlFor="pincode">Pincode</label><input id="pincode" className="input" inputMode="numeric" autoComplete="postal-code" maxLength={6} required pattern="[1-9][0-9]{5}" title="6-digit pincode" value={pincode} onChange={(e) => { setPincode(e.target.value.replace(/\D/g, "")); edited("pincode"); if (outside) setError(""); }} aria-invalid={outside || Boolean(fe.pincode) || undefined} aria-describedby={outside ? "pin-outside" : fe.pincode ? "pincode-err" : undefined} />{fieldErr("pincode")}{pinNote && !outside && <p className="mt-1 text-xs font-medium text-pine">{pinNote} · we deliver here{area?.eta && area.pincode === pincode ? `, free delivery by ${etaLabel(area.eta)}` : ""}</p>}</div>
+              <div><label className="label" htmlFor="city">City</label><input id="city" className="input" autoComplete="address-level2" required {...inv("city")} value={city} onChange={(e) => { setCity(e.target.value); edited("city"); }} />{fieldErr("city")}</div>
               {outside && area && (
                 <div id="pin-outside" className="space-y-2 rounded-sm border border-clay bg-clay-soft p-3 sm:col-span-2" role="alert">
                   <p className="text-sm"><b>Sorry, we don&apos;t deliver to {area.place ? `${area.place} ` : ""}{area.pincode} yet.</b> We deliver only in {area.area} for now. Use a {area.area} address, or leave your number and we&apos;ll tell you when we reach you.</p>
@@ -231,9 +263,9 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
                 </div>
               )}
               <div className="sm:col-span-2"><label className="label" htmlFor="state">State</label>
-                <select id="state" className="input" autoComplete="address-level1" required value={state} onChange={(e) => setState(e.target.value)}>
+                <select id="state" className="input" autoComplete="address-level1" required {...inv("state")} value={state} onChange={(e) => { setState(e.target.value); edited("state"); }}>
                   <option value="">Select state</option>{(states ?? STATES).map((s) => <option key={s}>{s}</option>)}
-                </select>
+                </select>{fieldErr("state")}
               </div>
               <div className="sm:col-span-2"><label className="label" htmlFor="note">Order note <span className="font-normal text-ink-soft">(optional)</span></label><input id="note" className="input" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Gift message, delivery instructions…" /></div>
             </div>
@@ -245,16 +277,17 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
             <div className="space-y-2">
               {online && (
                 <label className={`flex cursor-pointer items-center gap-3 rounded-sm border p-3 ${method === "razorpay" ? "border-ink bg-sand-soft" : "border-line"}`}>
-                  <input type="radio" name="pay" className="size-4 accent-ink" checked={method === "razorpay"} onChange={() => setMethod("razorpay")} />
+                  <input type="radio" name="pay" className="size-4 accent-ink" checked={method === "razorpay"} onChange={() => { setMethod("razorpay"); setError(""); }} />
                   <CreditCard size={20} aria-hidden /><span><b>Pay online</b><span className="block text-xs text-ink-soft">UPI, cards, netbanking, wallets via Razorpay</span></span>
                 </label>
               )}
               {codEnabled && <label className={`flex items-center gap-3 rounded-sm border p-3 ${quote && !quote.codAvailable ? "cursor-not-allowed opacity-50" : "cursor-pointer"} ${method === "cod" ? "border-ink bg-sand-soft" : "border-line"}`}>
-                <input type="radio" name="pay" className="size-4 accent-ink" disabled={Boolean(quote && !quote.codAvailable)} checked={method === "cod"} onChange={() => setMethod("cod")} />
+                <input type="radio" name="pay" className="size-4 accent-ink" disabled={Boolean(quote && !quote.codAvailable)} checked={method === "cod"} onChange={() => { setMethod("cod"); setError(""); }} />
                 <Banknote size={20} aria-hidden /><span><b>Cash on delivery</b>{codFee > 0 && !(quote && !quote.codAvailable) && <span className="ml-2 bg-pine-soft px-1.5 py-0.5 text-[11px] font-bold text-pine">Pay when it arrives</span>}<span className="block text-xs text-ink-soft">{quote && !quote.codAvailable ? quote.codReason : codFee ? `${money(codFee)} handling fee` : "Pay when it arrives"}</span></span>
               </label>}
               {!online && (!codEnabled || (quote && !quote.codAvailable)) && <p className="text-sm font-medium text-clay" role="alert">Online payment isn&apos;t available right now. Please contact us to order.</p>}
             </div>
+            {quote && <p className="mt-3 flex items-baseline justify-between border-t border-line pt-3 text-sm"><span>{method === "cod" ? "To pay when it arrives" : "To pay now"}</span><b className="text-lg">{money(quote.total)}</b></p>}
           </section>
         </div>
 
@@ -271,7 +304,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
               : hasIssue && <p className="text-sm font-medium text-clay">Some items changed. <Link className="underline" href="/cart">Review your cart</Link>.</p>}
             <button disabled={busy || !quote || Boolean(nothing) || Boolean(quote?.minimumIssue)} className="btn btn-primary hidden w-full text-lg lg:flex">
               {busy ? <Loader2 className="animate-spin" size={18} aria-hidden /> : <Lock size={16} aria-hidden />}
-              {method === "cod" ? "Place order" : `Pay ${quote ? money(quote.total) : ""}`}
+              {outside ? "Change pincode" : method === "cod" ? `Place order · ${quote ? money(quote.total) : ""}` : `Pay ${quote ? money(quote.total) : ""}`}
             </button>
             {reassure && <BuyReassurance settings={reassure} online={online} />}
             <p className="text-center text-xs text-ink-soft">By ordering you agree to our <Link className="underline" href="/info/terms">terms</Link> and <Link className="underline" href="/info/returns-policy">returns policy</Link>.</p>
@@ -279,11 +312,14 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
         </aside>
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] lg:hidden">
           {error && <p className="mb-2 rounded-sm bg-clay-soft p-2 text-xs font-medium" role="alert" data-testid="mobile-error">{error}</p>}
-          <button disabled={busy || !quote || Boolean(nothing) || Boolean(quote?.minimumIssue)} className="btn btn-primary w-full text-lg">
-            {busy ? <Loader2 className="animate-spin" size={18} aria-hidden /> : <Lock size={16} aria-hidden />}
-            {method === "cod" ? `Place order · ${quote ? money(quote.total) : ""}` : `Pay ${quote ? money(quote.total) : ""}`}
-          </button>
-          {reassure && <BuyReassurance settings={reassure} online={online} className="mt-1.5" />}
+          {outside
+            ? <button type="button" onClick={() => focusField("pincode")} className="btn btn-primary w-full text-base">We don&apos;t deliver to {pincode} · Change pincode</button>
+            : <button disabled={busy || !quote || Boolean(nothing) || Boolean(quote?.minimumIssue)} className="btn btn-primary w-full text-lg">
+                {busy ? <Loader2 className="animate-spin" size={18} aria-hidden /> : <Lock size={16} aria-hidden />}
+                {method === "cod" ? `Place order · ${quote ? money(quote.total) : ""}` : `Pay ${quote ? money(quote.total) : ""}`}
+              </button>}
+          {/* One short line: the full reassurance is in the summary above. */}
+          <p className="mt-1 flex items-center justify-center gap-1 text-[11px] text-ink-soft"><Lock size={11} aria-hidden /> Secure checkout{codEnabled ? " · Cash on delivery available" : ""}</p>
         </div>
       </form>
     </div>

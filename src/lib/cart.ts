@@ -15,6 +15,10 @@ export type QuoteLineView = {
   variantLabel: string; qty: number; maxQty: number; stock: number; unitPrice: number; unitMrp: number; lineTotal: number;
   saleName: string | null; deliveryMode: "free" | "flat"; deliveryCharge: number; codAllowed: boolean; returnable: boolean;
   issue: string | null; sku: string | null; hsnCode: string | null;
+  /** Make-your-own pack sizes of this line's listing (smallest first), and this line's share of the pack saving. */
+  packs: { pieces: number; price: number }[] | null; packShare: number;
+  /** Fewest pieces of this listing that can be bought (3 for "Pick any 3"). */
+  minPieces: number;
 };
 export type CartQuote = Quote & { views: QuoteLineView[]; codAvailable: boolean; codReason: string | null; blockingIssues: boolean; minimumIssue: string | null; couponsLive: boolean };
 
@@ -153,6 +157,7 @@ export async function quoteCart(
       variantLabel: variantLabel(p, v), qty, maxQty, stock,
       deliveryMode: p.deliveryMode, deliveryCharge: p.deliveryCharge,
       codAllowed: p.codAllowed, returnable: p.returnable, issue, sku: v.sku, hsnCode: p.hsnCode,
+      packs: p.packs?.length ? [...p.packs].sort((a, b) => a.pieces - b.pieces) : null, packShare: 0, minPieces: p.minPieces ?? 1,
     });
     if (qty > 0) {
       priceLines.push({
@@ -199,6 +204,7 @@ export async function quoteCart(
       unitMrp: priced?.unitMrp ?? 0,
       lineTotal: priced?.lineTotal ?? 0,
       saleName: priced?.saleName ?? null,
+      packShare: quote.packShares?.[id] ?? 0,
     });
   }
 
