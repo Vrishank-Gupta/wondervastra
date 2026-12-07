@@ -8,7 +8,7 @@ import { ChevronRight, Heart, Home, LayoutGrid, Menu, Search, ShoppingBag, User,
 import { money } from "@/lib/format";
 import { useCart } from "./cart-context";
 import { Logo } from "../brand-logo";
-import { rangesFor, shortRange } from "@/lib/ranges";
+import { rangesFor, shortRange, rangeHref } from "@/lib/ranges";
 
 export { Logo };
 
@@ -89,10 +89,10 @@ function MegaItem({ m, active, className }: { m: ReturnType<typeof menus>[number
           <div className="grid auto-cols-[minmax(10rem,auto)] grid-flow-col gap-8">
             {m.ranges.map((r) => (
               <div key={r.slug}>
-                <Link href={`/c/${r.slug}`} className="block text-[13px] font-bold tracking-[0.04em] uppercase hover:text-madder" onClick={() => setOpen(false)}>
+                <Link href={rangeHref(r.slug, m.key, [r.audience])} className="block text-[13px] font-bold tracking-[0.04em] uppercase hover:text-madder" onClick={() => setOpen(false)}>
                   {shortRange(r.name)}{r.comingSoon && <span className="ml-1.5 bg-gold-light px-1 py-0.5 align-middle text-[10px] leading-none text-wine">Soon</span>}
                 </Link>
-                {r.subs.length > 0 && <ul className="mt-2 space-y-1.5">{r.subs.map((sc) => <li key={sc.slug}><Link href={`/c/${sc.slug}`} className="text-sm text-ink-soft hover:text-ink hover:underline" onClick={() => setOpen(false)}>{sc.name}</Link></li>)}</ul>}
+                {r.subs.length > 0 && <ul className="mt-2 space-y-1.5">{r.subs.map((sc) => <li key={sc.slug}><Link href={rangeHref(sc.slug, m.key, [r.audience, sc.audience])} className="text-sm text-ink-soft hover:text-ink hover:underline" onClick={() => setOpen(false)}>{sc.name}</Link></li>)}</ul>}
               </div>
             ))}
           </div>
@@ -116,8 +116,8 @@ function MobileSection({ m }: { m: ReturnType<typeof menus>[number] }) {
           <li><Link href={`/${m.key}`} className="block px-6 py-2.5 text-sm font-semibold underline underline-offset-4">Shop all {m.label.toLowerCase()}</Link></li>
           {m.ranges.map((r) => (
             <li key={r.slug}>
-              <Link href={`/c/${r.slug}`} className="block px-6 py-2.5 text-sm font-semibold">{shortRange(r.name)}{r.comingSoon && <span className="ml-2 bg-slate px-1.5 py-0.5 align-middle text-[11px] text-white">Soon</span>}</Link>
-              {r.subs.length > 0 && <ul>{r.subs.map((sc) => <li key={sc.slug}><Link href={`/c/${sc.slug}`} className="block py-2 pr-6 pl-10 text-sm text-ink-soft">{sc.name}</Link></li>)}</ul>}
+              <Link href={rangeHref(r.slug, m.key, [r.audience])} className="block px-6 py-2.5 text-sm font-semibold">{shortRange(r.name)}{r.comingSoon && <span className="ml-2 bg-slate px-1.5 py-0.5 align-middle text-[11px] text-white">Soon</span>}</Link>
+              {r.subs.length > 0 && <ul>{r.subs.map((sc) => <li key={sc.slug}><Link href={rangeHref(sc.slug, m.key, [r.audience, sc.audience])} className="block py-2 pr-6 pl-10 text-sm text-ink-soft">{sc.name}</Link></li>)}</ul>}
             </li>
           ))}
         </ul>

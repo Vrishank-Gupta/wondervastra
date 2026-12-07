@@ -42,7 +42,7 @@ function useParamsEditor() {
     clear() {
       const next = new URLSearchParams();
       // Search terms, the brand page's category tab and the age shortcut aren't filters, so they survive "Clear".
-      for (const k of ["q", "category", "collection"]) { const v = params.get(k); if (v) next.set(k, v); }
+      for (const k of ["q", "category", "collection", "for"]) { const v = params.get(k); if (v) next.set(k, v); }
       go(next);
     },
   };

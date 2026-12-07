@@ -2427,3 +2427,50 @@ test("combos as their own listings: stock comes from the single colours, never o
   await expect(page.getByText("E2E Pant – White").first()).toBeVisible();
   await expect(page.getByText("E2E Pant Combo – White + Black")).toHaveCount(0);
 });
+
+test("shared ranges: Women → Socks shows only women's socks; family pack sits above Shop by budget", async ({ page }) => {
+  const now = Date.now();
+  const brand = (await one("select brand_id b from products where slug='rupa-thermal-bottom'")).b;
+  const wipe = async () => {
+    await db.execute("delete from variants where product_id in (select id from products where slug in ('e2e-ankle-sock','e2e-long-sock'))");
+    await db.execute("delete from product_images where product_id in (select id from products where slug in ('e2e-ankle-sock','e2e-long-sock'))");
+    await db.execute("delete from products where slug in ('e2e-ankle-sock','e2e-long-sock')");
+    await db.execute("delete from categories where slug in ('e2e-socks','e2e-ankle','e2e-long')");
+  };
+  await wipe();
+  try {
+    const cat = (id: string, name: string, slug: string, parent: string | null, audience: string | null) =>
+      db.execute({ sql: "insert into categories (id,name,slug,parent_id,audience,created_at,updated_at) values (?,?,?,?,?,?,?)", args: [id, name, slug, parent, audience, now, now] });
+    await cat("e2e-socks", "E2E Socks", "e2e-socks", null, "men,women");
+    await cat("e2e-ankle", "E2E Ankle", "e2e-ankle", "e2e-socks", null);
+    await cat("e2e-long", "E2E Long", "e2e-long", "e2e-socks", "men");
+    const item = async (slug: string, name: string, catId: string) => {
+      await db.execute({ sql: "insert into products (id,name,slug,category_id,brand_id,status,price,created_at,updated_at) values (?,?,?,?,?,'active',19900,?,?)", args: [slug, name, slug, catId, brand, now, now] });
+      await db.execute({ sql: "insert into product_images (id,product_id,url,alt,sort_order) values (?,?,'/icon.svg',?,0)", args: [`i-${slug}`, slug, name] });
+      await db.execute({ sql: "insert into variants (id,product_id,option1,option2,stock) values (?,?,'Free size','Default',5)", args: [`v-${slug}`, slug] });
+    };
+    await item("e2e-ankle-sock", "E2E Ankle Sock", "e2e-ankle");
+    await item("e2e-long-sock", "E2E Long Sock", "e2e-long");
+
+    // From Women, Socks opens women's socks: ankle socks, not the men's long socks.
+    await page.goto("/women");
+    await page.getByTestId("audience-ranges").getByRole("link", { name: /E2E Socks/ }).click();
+    await page.waitForURL("**/c/e2e-socks?for=women");
+    await expect(page.locator('a[href="/p/e2e-ankle-sock"]').first()).toBeVisible();
+    await expect(page.locator('a[href="/p/e2e-long-sock"]')).toHaveCount(0);
+    await expect(page.getByTestId("sub-ranges")).toContainText("E2E Ankle");
+    await expect(page.getByTestId("sub-ranges")).not.toContainText("E2E Long");
+    // From Men, both.
+    await page.goto("/men");
+    await page.getByTestId("audience-ranges").getByRole("link", { name: /E2E Socks/ }).click();
+    await page.waitForURL("**/c/e2e-socks?for=men");
+    await expect(page.locator('a[href="/p/e2e-long-sock"]').first()).toBeVisible();
+    await expect(page.locator('a[href="/p/e2e-ankle-sock"]').first()).toBeVisible();
+
+    // Home: the family pack banner comes before Shop by budget.
+    await page.goto("/");
+    const fam = await page.getByTestId("family-pack-cta").boundingBox();
+    const budget = page.getByTestId("budget-tiles");
+    if (await budget.count()) expect(fam!.y).toBeLessThan((await budget.boundingBox())!.y);
+  } finally { await wipe(); }
+});

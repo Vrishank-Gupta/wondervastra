@@ -25,7 +25,8 @@ type Cat = { id: string; parentId?: string | null; audience?: string | null; com
 export function rangesFor<T extends Cat>(cats: T[], who: Who): (T & { subs: T[] })[] {
   const fits = (c: T) => whoSet(c.audience).includes(who);
   return cats.filter((c) => !c.parentId).flatMap((m) => {
-    const subs = cats.filter((c) => c.parentId === m.id && fits(c));
+    // A type without its own group follows its main category (Ankle socks inside Socks for men and women).
+    const subs = cats.filter((c) => c.parentId === m.id && (fits(c) || (!c.audience && fits(m))));
     return fits(m) || subs.length ? [{ ...m, subs }] : [];
   });
 }
@@ -45,4 +46,18 @@ export function shortRange(name: string) {
 export function whoOf(c: { audience?: string | null } | null | undefined): Who | null {
   const set = whoSet(c?.audience);
   return set.length === 1 ? set[0] : null;
+}
+
+/**
+ * A category link from inside Men / Women / Kids. A category shared between groups (socks for men and women)
+ * carries the group, so the page shows only that group's types ("?for=women": ankle socks, not long socks).
+ */
+export function rangeHref(slug: string, who: Who | null | undefined, audiences: (string | null | undefined)[]) {
+  return who && audiences.some((a) => whoSet(a).length > 1) ? `/c/${slug}?for=${who}` : `/c/${slug}`;
+}
+/** The group a shared category page was opened for ("?for=women"), if the category is in that group. */
+export function forWho<T extends Cat>(param: unknown, cat: T, cats: T[]): Who | null {
+  const w = WHO_ALL.find((x) => x === param);
+  if (!w) return null;
+  return idsFor(cats, w).has(cat.id) ? w : null;
 }

@@ -14,7 +14,7 @@ import { filtersFromParams, Listing } from "@/components/store/listing";
 import { Bell } from "lucide-react";
 import { getActiveCategories, getAllCards } from "@/lib/catalog";
 import { AUDIENCES } from "@/lib/home-banners";
-import { rangesFor, shortRange, whoOf, WHO_LABEL } from "@/lib/ranges";
+import { forWho, idsFor, rangeHref, rangesFor, shortRange, whoOf, WHO_LABEL } from "@/lib/ranges";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -49,18 +49,22 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   // A main category shows everything in its sub-categories too, with a chip for each; a sub-category
   // shows its siblings, so shoppers can hop between Ankle and Crew socks.
   const parent = cat.parentId ? cats.find((c) => c.id === cat.parentId) ?? null : null;
-  const subs = cats.filter((c) => c.parentId === (parent?.id ?? cat.id) && !c.comingSoon);
+  const sp = await searchParams;
+  // Opened from Women (or Men, Kids) for a range they share, like socks: only that group's types and items.
+  const forGroup = forWho(sp.for, cat, cats);
+  const inGroup = forGroup ? idsFor(cats, forGroup) : null;
+  const subs = cats.filter((c) => c.parentId === (parent?.id ?? cat.id) && !c.comingSoon && (!inGroup || inGroup.has(c.id)));
   const ids = new Set([cat.id, ...(parent ? [] : subs.map((c) => c.id))]);
+  const to = (slug: string) => (forGroup ? `/c/${slug}?for=${forGroup}` : `/c/${slug}`);
   const inCat = cards.filter((c) => ids.has(c.categoryId));
   const slugs = new Set(cats.filter((c) => ids.has(c.id)).map((c) => c.slug));
   const about = collectionFacts(cat.name, products.filter((p) => slugs.has(p.categorySlug)), settings);
-  const sp = await searchParams;
   const filters = filtersFromParams(sp);
   // "Baby / Boys / Girls" style shortcuts appear when listings in this category carry those tags.
   const audiences = AUDIENCES.filter((a) => inCat.some((c) => c.tags.includes(a.tag)));
   // The Men / Women / Kids group this category sits in, with its other categories to hop between.
   // A type's own group (it falls back to its category's when not set), so "Kids socks" inside Socks says Kids.
-  const who = whoOf(cat);
+  const who = forGroup ?? whoOf(cat) ?? whoOf(parent);
   const siblings = who ? rangesFor(cats, who) : [];
   const chip = (on: boolean) => `shrink-0 border px-4 py-2 text-xs font-bold tracking-[0.06em] uppercase transition-colors ${on ? "border-ink bg-ink text-white" : "border-[#cfcfcf] hover:border-ink"}`;
   return (
@@ -73,7 +77,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
       ]} />
       <div className="bg-sand-soft">
         <div className="container-x py-7 sm:py-10">
-          <nav aria-label="Breadcrumb" className="mb-2 text-xs font-semibold tracking-[0.06em] text-ink-soft uppercase"><Link href="/" className="hover:underline">Home</Link> / {who ? <Link href={`/${who}`} className="hover:underline">{WHO_LABEL[who]}</Link> : <Link href="/shop" className="hover:underline">Shop</Link>} / {parent && <><Link href={`/c/${parent.slug}`} className="hover:underline">{parent.name}</Link> / </>}{cat.name}</nav>
+          <nav aria-label="Breadcrumb" className="mb-2 text-xs font-semibold tracking-[0.06em] text-ink-soft uppercase"><Link href="/" className="hover:underline">Home</Link> / {who ? <Link href={`/${who}`} className="hover:underline">{WHO_LABEL[who]}</Link> : <Link href="/shop" className="hover:underline">Shop</Link>} / {parent && <><Link href={to(parent.slug)} className="hover:underline">{parent.name}</Link> / </>}{cat.name}</nav>
           <h1 className="text-5xl sm:text-7xl">{cat.name}</h1>
           {cat.tagline && <p className="mt-2 text-ink-soft">{cat.tagline}{inCat.length > 0 && <> · {inCat.length} {inCat.length === 1 ? "style" : "styles"}</>}</p>}
           {(cat.description || about.intro) && <p className="mt-3 max-w-3xl text-sm leading-relaxed text-ink-soft">{cat.description || about.intro}</p>}
@@ -93,13 +97,13 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         {siblings.length > 1 && (
           <nav aria-label={`${WHO_LABEL[who!]}'s categories`} className="scrollbar-none -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-testid="group-ranges">
             <Link href={`/${who}`} className={chip(false)}>All {WHO_LABEL[who!].toLowerCase()}</Link>
-            {siblings.map((r) => <Link key={r.id} href={`/c/${r.slug}`} aria-current={r.id === (parent ?? cat).id ? "page" : undefined} className={chip(r.id === (parent ?? cat).id)}>{shortRange(r.name)}{r.comingSoon && <span className="ml-1 font-semibold opacity-70">· Soon</span>}</Link>)}
+            {siblings.map((r) => <Link key={r.id} href={rangeHref(r.slug, who, [r.audience])} aria-current={r.id === (parent ?? cat).id ? "page" : undefined} className={chip(r.id === (parent ?? cat).id)}>{shortRange(r.name)}{r.comingSoon && <span className="ml-1 font-semibold opacity-70">· Soon</span>}</Link>)}
           </nav>
         )}
         {subs.length > 0 && (
           <nav aria-label={`Types of ${(parent ?? cat).name}`} className="scrollbar-none -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-testid="sub-ranges">
-            <Link href={`/c/${(parent ?? cat).slug}`} aria-current={!parent ? "page" : undefined} className={chip(!parent)}>All {(parent ?? cat).name}</Link>
-            {subs.map((c) => <Link key={c.id} href={`/c/${c.slug}`} aria-current={c.id === cat.id ? "page" : undefined} className={chip(c.id === cat.id)}>{c.name}</Link>)}
+            <Link href={to((parent ?? cat).slug)} aria-current={!parent ? "page" : undefined} className={chip(!parent)}>All {(parent ?? cat).name}</Link>
+            {subs.map((c) => <Link key={c.id} href={to(c.slug)} aria-current={c.id === cat.id ? "page" : undefined} className={chip(c.id === cat.id)}>{c.name}</Link>)}
           </nav>
         )}
         {audiences.length > 1 && (

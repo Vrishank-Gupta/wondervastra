@@ -43,3 +43,27 @@ describe("ready-made pack options", () => {
     expect(readyPackPieces("Package")).toBeNull();
   });
 });
+
+import { forWho, rangeHref } from "@/lib/ranges";
+describe("socks shared by men and women", () => {
+  const cats = [
+    { id: "socks", slug: "socks", parentId: null, audience: "men,women" },
+    { id: "ankle", slug: "ankle-socks", parentId: "socks", audience: null },
+    { id: "long", slug: "long-socks", parentId: "socks", audience: "men" },
+    { id: "hanky", slug: "handkerchiefs", parentId: null, audience: "men" },
+  ];
+  it("ankle socks show under both, long socks under men only", () => {
+    expect(rangesFor(cats, "women").map((r) => [r.id, r.subs.map((s) => s.id)])).toEqual([["socks", ["ankle"]]]);
+    expect(rangesFor(cats, "men").map((r) => [r.id, r.subs.map((s) => s.id)])).toEqual([["socks", ["ankle", "long"]], ["hanky", []]]);
+  });
+  it("links from Women to a shared range say so; single-group ranges don't need to", () => {
+    expect(rangeHref("socks", "women", ["men,women"])).toBe("/c/socks?for=women");
+    expect(rangeHref("ankle-socks", "women", ["men,women", null])).toBe("/c/ankle-socks?for=women");
+    expect(rangeHref("handkerchiefs", "men", ["men"])).toBe("/c/handkerchiefs");
+  });
+  it("a page opened for a group it isn't in shows everything", () => {
+    expect(forWho("women", cats[0], cats)).toBe("women");
+    expect(forWho("women", cats[2], cats)).toBeNull();
+    expect(forWho("nonsense", cats[0], cats)).toBeNull();
+  });
+});

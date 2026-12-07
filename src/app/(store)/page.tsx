@@ -17,7 +17,7 @@ import { ProductCard } from "@/components/store/product-card";
 import { RangeGrid } from "@/components/store/range-grid";
 import { StoriesCarousel } from "@/components/store/stories-carousel";
 import { homeStories, storyStats } from "@/lib/stories";
-import { idsFor, rangesFor, shortRange, WHO_LABEL } from "@/lib/ranges";
+import { idsFor, rangesFor, shortRange, WHO_LABEL, rangeHref } from "@/lib/ranges";
 import { ProductRail, SectionTitle } from "@/components/store/product-rail";
 import { wishedIds } from "@/components/store/listing";
 import { BrandTile } from "@/components/store/brand-tile";
@@ -157,7 +157,7 @@ export default async function Home() {
                 <ul className="mt-1 sm:mt-2">
                   {g.ranges.map((r) => (
                     <li key={r.id}>
-                      <Link href={`/c/${r.slug}`} className="flex min-h-10 items-center justify-between gap-1 border-b border-line py-1.5 text-[13px] font-semibold hover:text-madder sm:text-sm">
+                      <Link href={rangeHref(r.slug, g.who, [r.audience])} className="flex min-h-10 items-center justify-between gap-1 border-b border-line py-1.5 text-[13px] font-semibold hover:text-madder sm:text-sm">
                         <span className="min-w-0 leading-tight">{shortRange(r.name)}{r.comingSoon && <span className="ml-1 text-[11px] font-normal text-ink-soft">Soon</span>}</span>
                         <ChevronRight size={15} aria-hidden className="shrink-0 text-ink-soft" />
                       </Link>
@@ -169,6 +169,17 @@ export default async function Home() {
           </div>
         </section>
       )}
+      {/* Family pack right after the categories, above Shop by budget (the owner wants it seen early). */}
+      <section aria-label="Family pack" className="container-x pt-8 sm:pt-12">
+        <Link href="/family-pack" className="group flex flex-wrap items-center justify-between gap-3 border border-ink bg-sand-soft px-4 py-4 sm:px-6 sm:py-5" data-testid="family-pack-cta">
+          <span>
+            <span className="eyebrow block text-madder">Whole family, one order</span>
+            <span className="font-display block text-2xl leading-tight sm:text-3xl">Build a family thermal pack</span>
+            <span className="mt-1 block text-sm text-ink-soft">Pick a thermal and size for each person, kids and adults. More pieces, more extra off.</span>
+          </span>
+          <span className="btn btn-primary">Start <ArrowRight size={16} aria-hidden /></span>
+        </Link>
+      </section>
       {budgets.length > 1 && (
         <section aria-label="Shop by budget" className="container-x pt-8 sm:pt-10" data-testid="budget-tiles">
           <h2 className="mb-3 text-2xl sm:text-3xl">Shop by budget</h2>
@@ -215,16 +226,6 @@ export default async function Home() {
       <ComingSoonBand categories={launching.filter((c) => c.productCount === 0)} whatsappGroupUrl={settings.whatsappGroupUrl} />
 
       {moreBest.length >= 4 && <ProductRail title="Bestsellers" href="/shop" products={bestsellers} wished={wished} />}
-      <section aria-label="Family pack" className="container-x pt-8 sm:pt-12">
-        <Link href="/family-pack" className="group flex flex-wrap items-center justify-between gap-3 border border-ink bg-sand-soft px-4 py-4 sm:px-6 sm:py-5" data-testid="family-pack-cta">
-          <span>
-            <span className="eyebrow block text-madder">Whole family, one order</span>
-            <span className="font-display block text-2xl leading-tight sm:text-3xl">Build a family thermal pack</span>
-            <span className="mt-1 block text-sm text-ink-soft">Pick a thermal and size for each person, kids and adults. More pieces, more extra off.</span>
-          </span>
-          <span className="btn btn-primary">Start <ArrowRight size={16} aria-hidden /></span>
-        </Link>
-      </section>
 
       {sale && saleItems.length > 0 && (
         <section className="pt-12 sm:pt-16">
