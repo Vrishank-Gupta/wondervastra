@@ -73,7 +73,8 @@ export async function buildDailySummary(now = Date.now()) {
       .from(returnRequests).innerJoin(orders, eq(orders.id, returnRequests.orderId)).where(inArray(returnRequests.status, ["requested", "received"])).orderBy(returnRequests.createdAt),
     db.select({ productId: products.id, product: products.name, brand: brands.name, threshold: products.lowStockThreshold, size: variants.option1, piece: variants.option2, stock: variants.stock })
       .from(variants).innerJoin(products, eq(products.id, variants.productId)).leftJoin(brands, eq(brands.id, products.brandId))
-      .where(and(eq(products.status, "active"), eq(variants.active, true))).orderBy(asc(products.name), asc(variants.sortOrder)),
+      // Combos are left out: their stock follows the single colours, which are listed themselves.
+      .where(and(eq(products.status, "active"), eq(variants.active, true), sql`${variants.parts} = '[]'`)).orderBy(asc(products.name), asc(variants.sortOrder)),
     db.select({ n: sql<number>`count(*)`, sum: sql<number>`coalesce(sum(${orders.total}),0)` })
       .from(orders).where(and(gte(orders.placedAt, yesterday), lt(orders.placedAt, today), sql`${orders.status} not in ('pending_payment','cancelled')`)),
     db.select({ visitors: sql<number>`count(distinct ${pageViews.sessionId})`, views: sql<number>`count(*)` })

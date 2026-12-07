@@ -1,3 +1,4 @@
+import { returnStock, takeStock } from "./linked-stock";
 import { randomInt } from "node:crypto";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
@@ -66,12 +67,14 @@ export async function createOrder(input: CheckoutInput) {
 
   await db.transaction(async (tx) => {
     for (const l of lines) {
-      const res = await tx.update(variants).set({ stock: sql`${variants.stock} - ${l.qty}` })
-        .where(and(eq(variants.id, l.variantId), gte(variants.stock, l.qty)));
-      if (!res.rowsAffected) throw new CheckoutError(`${l.name} just sold out. Please review your cart.`);
-      await tx.insert(stockMovements).values({
-        id: newId(), variantId: l.variantId, productId: l.productId, delta: -l.qty, reason: "order_hold", orderId: id, actor: "system",
-      });
+      // A combo takes its pieces from the single colours it's made of (lib/linked-stock).
+      const res = await takeStock(tx, l.variantId, l.qty);
+      if (!res.ok) throw new CheckoutError(`${l.name} just sold out. Please review your cart.`);
+      for (const t of res.targets) {
+        await tx.insert(stockMovements).values({
+          id: newId(), variantId: t.variantId, productId: t.productId, delta: -t.qty, reason: "order_hold", orderId: id, actor: "system",
+        });
+      }
     }
     if (quote.coupon) {
       const res = await tx.update(coupons).set({ usedCount: sql`${coupons.usedCount} + 1` })
@@ -113,8 +116,9 @@ async function releaseHold(tx: Tx, orderId: string, couponCode: string | null, r
   if (!claim.rowsAffected) return;
   const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
   for (const i of items) {
-    await tx.update(variants).set({ stock: sql`${variants.stock} + ${i.qty}` }).where(eq(variants.id, i.variantId));
-    await tx.insert(stockMovements).values({ id: newId(), variantId: i.variantId, productId: i.productId, delta: i.qty, reason, orderId, actor });
+    for (const t of await returnStock(tx, i.variantId, i.qty)) {
+      await tx.insert(stockMovements).values({ id: newId(), variantId: t.variantId, productId: t.productId, delta: t.qty, reason, orderId, actor });
+    }
   }
   if (couponCode) {
     await tx.update(coupons).set({ usedCount: sql`max(${coupons.usedCount} - 1, 0)` }).where(eq(coupons.code, couponCode));
@@ -138,10 +142,9 @@ export async function markPaid(orderId: string, paymentId: string, actor: string
       const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, orderId));
       let short = false;
       for (const i of items) {
-        const r = await tx.update(variants).set({ stock: sql`${variants.stock} - ${i.qty}` })
-          .where(and(eq(variants.id, i.variantId), gte(variants.stock, i.qty)));
-        if (!r.rowsAffected) short = true;
-        else await tx.insert(stockMovements).values({ id: newId(), variantId: i.variantId, productId: i.productId, delta: -i.qty, reason: "late_payment", orderId, actor: "system" });
+        const r = await takeStock(tx, i.variantId, i.qty);
+        if (!r.ok) short = true;
+        else for (const t of r.targets) await tx.insert(stockMovements).values({ id: newId(), variantId: t.variantId, productId: t.productId, delta: -t.qty, reason: "late_payment", orderId, actor: "system" });
       }
       await tx.update(orders).set({ stockHeld: true }).where(eq(orders.id, orderId));
       // The expired hold gave the coupon use back; the buyer did use it, so count it again.

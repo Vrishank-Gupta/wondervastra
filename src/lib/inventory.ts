@@ -1,3 +1,4 @@
+import { withLinkedStock } from "./linked-stock";
 import { and, eq, inArray, or, isNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sendBackInStock, whatsappConfigured } from "./notifications";
@@ -18,7 +19,7 @@ export async function processStockAlerts(productId: string, launch = false): Pro
   const none = { sent: 0, manual: 0 };
   const [p] = await db.select().from(products).where(eq(products.id, productId));
   if (!p || p.status !== "active" || p.forceOutOfStock || p.comingSoon) return none;
-  const vars = await db.select().from(variants).where(and(eq(variants.productId, productId), eq(variants.active, true)));
+  const vars = await withLinkedStock(await db.select().from(variants).where(and(eq(variants.productId, productId), eq(variants.active, true))));
   const available = vars.filter((v) => v.stock > 0).map((v) => v.id);
   if (!available.length) return none;
   const waiting = await db.select().from(stockAlerts).where(and(

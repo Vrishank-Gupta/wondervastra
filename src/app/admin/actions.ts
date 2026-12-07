@@ -1,4 +1,5 @@
 "use server";
+import { isLinked } from "@/lib/linked-stock";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -265,7 +266,10 @@ export async function saveProduct(input: unknown): Promise<Result> {
         const vId = prev?.id ?? newId();
         keep.add(vId);
         const row = { sku: v.sku || null, option1: v.option1, option2: v.option2, colorHex: v.colorHex || null, price: v.price ?? null, mrp: v.mrp ?? null, minPrice: v.minPrice ?? null, active: v.active, sortOrder: i };
-        if (prev) {
+        if (prev && isLinked(prev)) {
+          // A combo's stock is counted on the single colours it's made of; its own number isn't used.
+          await tx.update(schema.variants).set(row).where(eq(schema.variants.id, vId));
+        } else if (prev) {
           // Relative update: an order placed while this form was open can't be overwritten.
           const delta = v.stock - prev.stock;
           await tx.update(schema.variants).set({ ...row, stock: sql`max(${schema.variants.stock} + ${delta}, 0)` }).where(eq(schema.variants.id, vId));

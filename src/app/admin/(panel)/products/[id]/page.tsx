@@ -1,9 +1,10 @@
+import { partsOf } from "@/lib/linked-stock";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { RestockMessages } from "@/components/admin/restock-messages";
 import { restocksToMessage } from "@/lib/inventory";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ProductForm } from "@/components/admin/product-form";
 import { PageHead, Panel } from "@/components/admin/ui";
@@ -26,6 +27,17 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
     db.select().from(schema.stockAlerts).where(and(eq(schema.stockAlerts.productId, id), eq(schema.stockAlerts.status, "waiting"))),
   ]);
   const toMessage = await restocksToMessage(id);
+  // Combos: name the single colours each option's stock follows, and how many it can make right now.
+  const partIds = [...new Set(vars.flatMap((v) => partsOf(v).map((x) => x.variantId)))];
+  const partRows = partIds.length ? await db.select({ id: schema.variants.id, option1: schema.variants.option1, option2: schema.variants.option2, stock: schema.variants.stock, name: schema.products.name })
+    .from(schema.variants).innerJoin(schema.products, eq(schema.products.id, schema.variants.productId)).where(inArray(schema.variants.id, partIds)) : [];
+  const linkedTo = (v: (typeof vars)[number]) => {
+    const parts = partsOf(v);
+    if (!parts.length) return undefined;
+    const names = parts.map((x) => { const r = partRows.find((pr) => pr.id === x.variantId); return r ? `${x.qty > 1 ? `${x.qty} × ` : ""}${r.name}${r.option1 !== "Free size" ? ` (${r.option1})` : ""}` : "a removed option"; });
+    const can = Math.min(...parts.map((x) => Math.floor(Math.max(0, partRows.find((pr) => pr.id === x.variantId)?.stock ?? 0) / x.qty)));
+    return `${names.join(" + ")} · ${can} available now`;
+  };
   return (
     <>
       <PageHead title={p.name} sub={`Last updated ${formatDateTime(p.updatedAt)}`} actions={<Link className="btn btn-white btn-sm" href={`/p/${p.slug}`} target="_blank">View on store</Link>} />
@@ -37,7 +49,7 @@ export default async function EditProduct({ params }: { params: Promise<{ id: st
         hsnCode: p.hsnCode ?? "", seoTitle: p.seoTitle ?? "", seoDescription: p.seoDescription ?? "", sizeHeights: p.sizeHeights ?? {},
         packs: (p.packs ?? []).map((k) => ({ pieces: String(k.pieces), price: str(k.price, 100) })),
         images: imgs.map((i) => ({ url: i.url, alt: i.alt ?? p.name, forOption: i.forOption ?? null })),
-        variants: vars.filter((v) => v.active).map((v) => ({ id: v.id, sku: v.sku ?? "", option1: v.option1, option2: v.option2, colorHex: v.colorHex ?? "", price: str(v.price, 100), mrp: str(v.mrp, 100), minPrice: str(v.minPrice, 100), stock: String(v.stock), active: v.active })),
+        variants: vars.filter((v) => v.active).map((v) => ({ id: v.id, sku: v.sku ?? "", option1: v.option1, option2: v.option2, colorHex: v.colorHex ?? "", price: str(v.price, 100), mrp: str(v.mrp, 100), minPrice: str(v.minPrice, 100), stock: String(v.stock), active: v.active, linkedTo: linkedTo(v) })),
       }} />
       <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2 [&>*]:min-w-0">
         <Panel title={`Waiting for restock (${alerts.length})`}>

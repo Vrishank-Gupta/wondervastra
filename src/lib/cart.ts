@@ -1,3 +1,4 @@
+import { withLinkedStock } from "./linked-stock";
 import { readyPackPieces } from "./combos";
 import { and, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -105,7 +106,7 @@ export async function quoteCart(
     if (i.qty > 0) merged.set(i.variantId, Math.min(999, (merged.get(i.variantId) ?? 0) + Math.floor(i.qty)));
   }
   const ids = [...merged.keys()];
-  const vars = ids.length ? await db.select().from(variants).where(inArray(variants.id, ids)) : [];
+  const vars = ids.length ? await withLinkedStock(await db.select().from(variants).where(inArray(variants.id, ids))) : [];
   const prodIds = [...new Set(vars.map((v) => v.productId))];
   const [prods, imgs, s, liveSales, liveOffers, bought, couponRes, brandRows] = await Promise.all([
     prodIds.length ? db.select().from(products).where(inArray(products.id, prodIds)) : Promise.resolve([]),

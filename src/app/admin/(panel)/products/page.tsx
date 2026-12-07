@@ -1,3 +1,4 @@
+import { withLinkedStock } from "@/lib/linked-stock";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,7 +31,11 @@ export default async function Products({ searchParams }: { searchParams: Promise
     db.select().from(p).where(conds.length ? and(...conds) : undefined).orderBy(desc(p.updatedAt)).limit(300),
     db.select().from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
     db.select().from(schema.brands).orderBy(asc(schema.brands.sortOrder), asc(schema.brands.name)),
-    db.select({ id: schema.variants.productId, n: sql<number>`sum(case when ${schema.variants.active} then ${schema.variants.stock} else 0 end)` }).from(schema.variants).groupBy(schema.variants.productId),
+    // Combos (linked options) count what their single colours allow.
+    db.select().from(schema.variants).where(eq(schema.variants.active, true)).then((r) => withLinkedStock(r)).then((vs) => {
+      const m = new Map<string, number>(); for (const x of vs) m.set(x.productId, (m.get(x.productId) ?? 0) + x.stock);
+      return [...m].map(([id, n]) => ({ id, n }));
+    }),
     db.select({ id: schema.productImages.productId, url: schema.productImages.url, s: schema.productImages.sortOrder }).from(schema.productImages).orderBy(asc(schema.productImages.sortOrder)),
     db.select({ id: schema.stockAlerts.productId, n: sql<number>`count(*)` }).from(schema.stockAlerts).where(eq(schema.stockAlerts.status, "waiting")).groupBy(schema.stockAlerts.productId),
   ]);

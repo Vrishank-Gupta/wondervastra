@@ -1,3 +1,4 @@
+import { withLinkedStock } from "./linked-stock";
 import { readyPackPieces } from "./combos";
 import { cheapestSet, isBottom, isSetName, isTop, parseChoice } from "./sets";
 import { sizeKey } from "./utils";
@@ -119,7 +120,8 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
   const ids = rows.map((r) => r.id);
   const [imgs, vars, cats, brandRows, liveSales, ratings] = await Promise.all([
     db.select().from(productImages).where(inArray(productImages.productId, ids)).orderBy(asc(productImages.sortOrder)),
-    db.select().from(variants).where(and(inArray(variants.productId, ids), eq(variants.active, true))).orderBy(asc(variants.sortOrder)),
+    // Combos take their stock from the single colours they're made of.
+    db.select().from(variants).where(and(inArray(variants.productId, ids), eq(variants.active, true))).orderBy(asc(variants.sortOrder)).then((r) => withLinkedStock(r)),
     db.select().from(categories),
     db.select().from(brands),
     getLiveSales(),
@@ -231,7 +233,7 @@ export const getProductBySlug = cache(async (slug: string) => {
   if (!p || p.status !== "active") return null;
   const [images, vars, cat, approved, brand] = await Promise.all([
     db.select().from(productImages).where(eq(productImages.productId, p.id)).orderBy(asc(productImages.sortOrder)),
-    db.select().from(variants).where(and(eq(variants.productId, p.id), eq(variants.active, true))).orderBy(asc(variants.sortOrder)),
+    db.select().from(variants).where(and(eq(variants.productId, p.id), eq(variants.active, true))).orderBy(asc(variants.sortOrder)).then((r) => withLinkedStock(r)),
     db.select().from(categories).where(eq(categories.id, p.categoryId)),
     db.select().from(reviews).where(and(eq(reviews.productId, p.id), eq(reviews.status, "approved"))).orderBy(desc(reviews.createdAt)).limit(30),
     p.brandId ? db.select().from(brands).where(eq(brands.id, p.brandId)) : Promise.resolve([]),

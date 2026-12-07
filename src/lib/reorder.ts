@@ -1,3 +1,4 @@
+import { withLinkedStock } from "./linked-stock";
 /**
  * "Order again" for an earlier order: the same pieces, and for kids' thermals the same pieces one size up
  * (children grow out of last winter's size). Only what's still on sale and in stock is offered.
@@ -16,7 +17,7 @@ export async function reorderOptions(items: { productId: string; variantId: stri
   const pids = [...new Set(items.map((i) => i.productId))];
   const [prods, vars, cats] = await Promise.all([
     db.select().from(schema.products).where(inArray(schema.products.id, pids)),
-    db.select().from(schema.variants).where(and(inArray(schema.variants.productId, pids), eq(schema.variants.active, true))).orderBy(asc(schema.variants.sortOrder)),
+    db.select().from(schema.variants).where(and(inArray(schema.variants.productId, pids), eq(schema.variants.active, true))).orderBy(asc(schema.variants.sortOrder)).then((r) => withLinkedStock(r)),
     db.select().from(schema.categories),
   ]);
   const buyable = (v: typeof vars[number] | undefined) => {

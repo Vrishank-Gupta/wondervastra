@@ -2348,3 +2348,58 @@ test("admin sees checkout step by step, with what stopped buyers", async ({ page
   await expect(steps).toContainText("Pressed Place order");
   await expect(page.getByText(/Missing: .*Full name/).first()).toBeVisible();
 });
+
+test("combos as their own listings: stock comes from the single colours, never oversold, put back on cancel", async ({ page, request }) => {
+  const cat = await one("select p.category_id c, p.brand_id b from products p where p.slug='rupa-thermal-bottom'");
+  const now = Date.now();
+  const make = async (slug: string, name: string, price: number, variant: { option2: string; stock: number; parts?: string }) => {
+    await db.execute({ sql: "delete from variants where product_id in (select id from products where slug=?)", args: [slug] });
+    await db.execute({ sql: "delete from product_images where product_id in (select id from products where slug=?)", args: [slug] });
+    await db.execute({ sql: "delete from products where slug=?", args: [slug] });
+    const pid = `e2e-${slug}`.slice(0, 20), vid = `v-${slug}`.slice(0, 20);
+    await db.execute({ sql: "insert into products (id,name,slug,category_id,brand_id,status,price,compare_at_price,delivery_mode,created_at,updated_at) values (?,?,?,?,?,'active',?,?,'free',?,?)", args: [pid, name, slug, cat.c, cat.b, price, price + 20000, now, now] });
+    await db.execute({ sql: "insert into product_images (id,product_id,url,alt,sort_order) values (?,?,'/icon.svg',?,0)", args: [`i-${pid}`, pid, name] });
+    await db.execute({ sql: "insert into variants (id,product_id,option1,option2,stock,parts) values (?,?,'Free size',?,?,?)", args: [vid, pid, variant.option2, variant.stock, variant.parts ?? "[]"] });
+    return vid;
+  };
+  const white = await make("e2e-pant-white", "E2E Pant – White", 59900, { option2: "White", stock: 3 });
+  const black = await make("e2e-pant-black", "E2E Pant – Black", 59900, { option2: "Black", stock: 1 });
+  const combo = await make("e2e-pant-combo-wb", "E2E Pant Combo – White + Black", 114900, { option2: "Pack of 2: White + Black", stock: 0, parts: JSON.stringify([{ variantId: white, qty: 1 }, { variantId: black, qty: 1 }]) });
+  const twoBlack = await make("e2e-pant-combo-bb", "E2E Pant Combo – 2 × Black", 114900, { option2: "Pack of 2: Black + Black", stock: 0, parts: JSON.stringify([{ variantId: black, qty: 2 }]) });
+  const stock = async (id: string) => Number((await one("select stock from variants where id=?", [id])).stock);
+
+  // The combo is on sale as long as both colours are; two of the same needs two pieces.
+  await page.goto("/p/e2e-pant-combo-wb");
+  await expect(page.getByRole("button", { name: /add to cart/i }).first()).toBeEnabled();
+  await page.goto("/p/e2e-pant-combo-bb");
+  await expect(page.getByText(/sold out|out of stock/i).first()).toBeVisible();
+  expect((await createOrder(request, { ...buyer(70), items: [{ variantId: twoBlack, qty: 1 }] }, "10.7.0.1")).ok()).toBeFalsy();
+
+  // Buying the combo takes one White and one Black, at the combo price, with nothing else on top.
+  const res = await createOrder(request, { ...buyer(71), items: [{ variantId: combo, qty: 1 }] }, "10.7.0.2");
+  expect(res.ok()).toBeTruthy();
+  const { id, accessToken } = await res.json();
+  expect((await one("select subtotal from orders where id=?", [id])).subtotal).toBeLessThanOrEqual(114900);
+  expect([await stock(white), await stock(black), await stock(combo)]).toEqual([2, 0, 0]);
+  const moved = await rows("select variant_id, delta from stock_movements where order_id=? order by variant_id", [id]);
+  expect(moved.map((m) => [m.variant_id, m.delta]).sort()).toEqual([[black, -1], [white, -1]].sort());
+  // Black is gone, so the combo is sold out too, and can't be ordered again.
+  expect((await createOrder(request, { ...buyer(72), items: [{ variantId: combo, qty: 1 }] }, "10.7.0.3")).ok()).toBeFalsy();
+  expect(await stock(white)).toBe(2);
+
+  // Cancelling puts both pieces back on the single colours.
+  await page.goto(`/order/${accessToken}`);
+  await page.getByRole("button", { name: "Cancel order" }).click();
+  await page.getByRole("button", { name: "Yes, cancel" }).click();
+  await expect(page.getByText("Cancelled").first()).toBeVisible();
+  expect([await stock(white), await stock(black)]).toEqual([3, 1]);
+
+  // The owner sees where a combo's stock comes from, and counts stock only on the colours.
+  await adminLogin(page);
+  await page.goto(`/admin/products/${(await one("select product_id p from variants where id=?", [combo])).p}`);
+  await expect(page.getByTestId("linked-stock")).toContainText("Stock follows");
+  await expect(page.getByTestId("linked-stock")).toContainText("E2E Pant – White");
+  await page.goto("/admin/inventory");
+  await expect(page.getByText("E2E Pant – White").first()).toBeVisible();
+  await expect(page.getByText("E2E Pant Combo – White + Black")).toHaveCount(0);
+});

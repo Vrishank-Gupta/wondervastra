@@ -139,6 +139,11 @@ export const variants = sqliteTable(
     /** The lowest price this size may sell at. Used only by a "minimum price" sale the seller switches on (e.g. a weekend sale). */
     minPrice: integer("combo_price"),
     stock: integer("stock").notNull().default(0),
+    /**
+     * Linked stock (combos): this option is made of other options, e.g. "White + Black" = 1 White + 1 Black.
+     * Its stock is worked out from those, and selling it takes the pieces from them. Empty for a normal option.
+     */
+    parts: text("parts", { mode: "json" }).$type<{ variantId: string; qty: number }[]>().notNull().default([]),
     active: bool("active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
   },

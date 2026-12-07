@@ -13,7 +13,9 @@ import { isBottom, isTop, pieceChoices, splitPiece } from "@/lib/sets";
 import { withBrand } from "@/lib/utils";
 import { whoSet } from "@/lib/ranges";
 
-type Variant = { id?: string; sku: string; option1: string; option2: string; colorHex: string; price: string; mrp?: string; minPrice?: string; stock: string; active: boolean };
+type Variant = { id?: string; sku: string; option1: string; option2: string; colorHex: string; price: string; mrp?: string; minPrice?: string; stock: string; active: boolean;
+  /** A combo: the single colours its stock follows ("Lux Lyra … White + … Black · 3 available now"). */
+  linkedTo?: string };
 export type ProductFormData = {
   id?: string; name: string; slug: string; shortDescription: string; description: string; categoryId: string; brandId: string; status: "draft" | "active" | "archived";
   price: string; compareAtPrice: string; tags: string; featured: boolean; material: string; care: string; sizeChart?: SizeTable[]; sizeGuide: string;
@@ -113,6 +115,8 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
   const sizePrices = C.flatMap((c) => S.map((sz) => Number(meta[key(sz, c)]?.price) || 0));
   const allPriced = sizePrices.length > 0 && sizePrices.every((x) => x > 0);
   const effectivePrice = Number(f.price) > 0 ? f.price : allPriced ? String(Math.min(...sizePrices)) : "";
+  // Combos: options whose stock follows other listings (shown instead of a stock box).
+  const linked = Object.fromEntries(initial.variants.filter((v) => v.linkedTo).map((v) => [key(v.option1, v.option2), v.linkedTo!]));
   const totalStock = C.reduce((a, c) => a + S.reduce((b, s) => b + Number(stock[key(s, c)] || 0), 0), 0);
 
   // Adding the first real sizes to a Free-size listing: each new size starts with the Free-size price and MRP.
@@ -633,7 +637,7 @@ export function ProductForm({ initial, categories, brands, startCategory }: { in
                           <span className="font-medium leading-tight whitespace-nowrap">{sz === FREE ? "" : sz}{off > 0 && <span className="block text-[11px] font-semibold text-pine">{off}% off</span>}</span>
                           <input aria-label={`Price for ${label(sz)}`} className="input w-full min-w-0 px-2 py-2 text-center" type="number" inputMode="decimal" min="1" step="0.01" placeholder={f.price || "₹"} value={m?.price ?? ""} onChange={(e) => setPrice(sz, c, "price", e.target.value)} />
                           <input aria-label={`MRP for ${label(sz)}`} className="input w-full min-w-0 px-2 py-2 text-center" type="number" inputMode="decimal" min="1" step="0.01" placeholder={f.compareAtPrice || "₹"} value={m?.mrp ?? ""} onChange={(e) => setPrice(sz, c, "mrp", e.target.value)} />
-                          <input aria-label={`Stock for ${[c !== PLAIN && c, sz !== FREE && sz].filter(Boolean).join(" ") || "this item"}`} className="input w-full min-w-0 px-2 py-2 text-center" type="number" inputMode="numeric" min="0" placeholder="0" value={stock[key(sz, c)] ?? ""} onChange={(e) => setStock((st) => ({ ...st, [key(sz, c)]: e.target.value }))} />
+                          {linked[key(sz, c)] ? <p className="text-xs leading-snug text-ink-soft" data-testid="linked-stock">Stock follows {linked[key(sz, c)]}. Change it on those listings.</p> : <input aria-label={`Stock for ${[c !== PLAIN && c, sz !== FREE && sz].filter(Boolean).join(" ") || "this item"}`} className="input w-full min-w-0 px-2 py-2 text-center" type="number" inputMode="numeric" min="0" placeholder="0" value={stock[key(sz, c)] ?? ""} onChange={(e) => setStock((st) => ({ ...st, [key(sz, c)]: e.target.value }))} />}
                         </Fragment>
                       );
                     })}

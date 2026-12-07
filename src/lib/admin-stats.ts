@@ -48,7 +48,7 @@ export async function dashboardStats() {
   const v = schema.variants, p = schema.products;
   // One line per listing (not per size/colour), worst first.
   const lowRows = await db.select({ id: p.id, name: p.name, option1: v.option1, option2: v.option2, stock: v.stock })
-    .from(v).innerJoin(p, eq(p.id, v.productId)).where(and(eq(p.status, "active"), eq(v.active, true), sql`${v.stock} <= ${p.lowStockThreshold}`)).orderBy(v.stock);
+    .from(v).innerJoin(p, eq(p.id, v.productId)).where(and(eq(p.status, "active"), eq(v.active, true), sql`${v.parts} = '[]'`, sql`${v.stock} <= ${p.lowStockThreshold}`)).orderBy(v.stock);
   const byProduct = new Map<string, { id: string; name: string; out: number; low: number; minStock: number; which: string[] }>();
   for (const r of lowRows) {
     const e = byProduct.get(r.id) ?? { id: r.id, name: r.name, out: 0, low: 0, minStock: r.stock, which: [] };

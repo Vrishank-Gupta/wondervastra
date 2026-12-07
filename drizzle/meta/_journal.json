@@ -134,6 +134,13 @@
       "when": 1796523811331,
       "tag": "0018_pack_share_per_line",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796610069862,
+      "tag": "0019_variant_parts",
+      "breakpoints": true
     }
   ]
 }

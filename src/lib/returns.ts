@@ -1,4 +1,5 @@
 import { isComboItem } from "./combos";
+import { returnStock } from "./linked-stock";
 /** Return requests: approve (book a Delhivery pickup), reject, mark received and restock, finish after refund. */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -83,8 +84,10 @@ export async function receiveReturn(returnId: string, restock: boolean, actor: s
     for (const x of r.items) {
       const i = items.find((it) => it.id === x.itemId);
       if (!i) continue;
-      await db.update(schema.variants).set({ stock: sql`${schema.variants.stock} + ${x.qty}` }).where(eq(schema.variants.id, i.variantId));
-      await db.insert(schema.stockMovements).values({ id: newId(), variantId: i.variantId, productId: i.productId, delta: x.qty, reason: "return_received", orderId: o.id, actor });
+      // A returned combo goes back to the single colours it was made of.
+      for (const t of await returnStock(db, i.variantId, x.qty)) {
+        await db.insert(schema.stockMovements).values({ id: newId(), variantId: t.variantId, productId: t.productId, delta: t.qty, reason: "return_received", orderId: o.id, actor });
+      }
     }
     const { alertRestocked } = await import("./orders");
     await alertRestocked([o.id]).catch(() => {});
