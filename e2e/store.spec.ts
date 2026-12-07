@@ -784,14 +784,20 @@ test("round 2: wishlist survives login, real states only, discount typos refused
   await page.getByRole("button", { name: "Save coupon" }).click();
   await expect(page.getByText(/gives the order away almost free/)).toBeVisible();
 
-  // Filter tick boxes show the tap immediately.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/c/kids-thermals");
-  await page.getByRole("button", { name: /^Filters/ }).click();
-  const box = page.getByRole("dialog").getByLabel("In stock only");
-  await box.check();
-  await expect(box).toBeChecked();
-  await page.waitForURL(/inStock=1/);
+  // Filter tick boxes show the tap immediately. ("In stock only" is offered only when something is sold out.)
+  const soldOut = await rows("select id, stock from variants where product_id=(select id from products where slug='rupa-boys-thermal-top')");
+  await db.execute("update variants set stock=0 where product_id=(select id from products where slug='rupa-boys-thermal-top')");
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/c/kids-thermals");
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    const box = page.getByRole("dialog").getByLabel("In stock only");
+    await box.check();
+    await expect(box).toBeChecked();
+    await page.waitForURL(/inStock=1/);
+  } finally {
+    for (const v of soldOut) await db.execute({ sql: "update variants set stock=? where id=?", args: [v.stock, v.id] });
+  }
 });
 
 test("round 3: Delhi NCR delivery area, discount ladder, open-ended sale, WhatsApp group, sold-out sizes", async ({ page, request }) => {

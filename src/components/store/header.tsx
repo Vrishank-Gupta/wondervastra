@@ -16,18 +16,27 @@ type Suggestion = { name: string; slug: string; image: string | null; price: num
 
 function SearchBox({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => void }) {
   const router = useRouter();
+  const path = usePathname();
   const [q, setQ] = useState("");
-  const [results, setResults] = useState<Suggestion[]>([]);
+  const [data, setData] = useState<{ items: Suggestion[]; total: number; categories: { name: string; href: string }[] }>({ items: [], total: 0, categories: [] });
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
   const box = useRef<HTMLFormElement>(null);
 
+  // On the results page the box shows what was searched for.
+  useEffect(() => { if (path === "/shop") setQ(new URLSearchParams(window.location.search).get("q") ?? ""); }, [path]);
   useEffect(() => {
-    if (q.trim().length < 2) { setResults([]); return; }
+    setActive(-1);
+    if (q.trim().length < 2) { setData({ items: [], total: 0, categories: [] }); return; }
+    const ctl = new AbortController();
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(q)}`);
-      if (res.ok) { setResults(await res.json()); setOpen(true); }
+      try {
+        // A slower, older answer can't replace a newer one: the old request is cancelled.
+        const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(q)}`, { signal: ctl.signal });
+        if (res.ok) { setData(await res.json()); setOpen(true); }
+      } catch { /* cancelled */ }
     }, 180);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); ctl.abort(); };
   }, [q]);
   useEffect(() => {
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -35,29 +44,58 @@ function SearchBox({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: () => 
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
+  const all = `/shop?q=${encodeURIComponent(q.trim())}`;
+  // Everything the arrow keys move through: matching ranges, products, then "See all".
+  const options = [...data.categories.map((c) => ({ href: c.href })), ...data.items.map((r) => ({ href: `/p/${r.slug}` })), ...(data.total ? [{ href: all }] : [])];
+  const go = (href: string) => { setOpen(false); onDone?.(); router.push(href); };
+  const showing = open && q.trim().length >= 2;
+  const optId = (i: number) => `search-opt-${i}`;
+
   return (
     <form ref={box} role="search" className="relative w-full" onSubmit={(e) => {
       e.preventDefault();
+      if (active >= 0 && options[active]) return go(options[active].href);
       if (!q.trim()) return;
-      setOpen(false); onDone?.();
       track("search", q.trim());
-      router.push(`/shop?q=${encodeURIComponent(q.trim())}`);
+      go(all);
     }}>
       <Search size={18} aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-soft" />
       <input
-        type="search" enterKeyHint="search" autoComplete="off" aria-label="Search products" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => results.length && setOpen(true)}
-        placeholder="Search products, brands…" className="w-full border border-transparent bg-sand py-2.5 pr-3 pl-10 text-base outline-none transition-colors placeholder:text-ink-soft focus:border-ink focus:bg-white md:text-sm"
+        type="search" enterKeyHint="search" autoComplete="off" aria-label="Search products" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => options.length && setOpen(true)}
+        role="combobox" aria-expanded={showing} aria-controls="search-suggestions" aria-autocomplete="list" aria-activedescendant={active >= 0 ? optId(active) : undefined}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((i) => Math.min(options.length - 1, i + 1)); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => Math.max(-1, i - 1)); }
+          else if (e.key === "Escape") { setOpen(false); setActive(-1); }
+        }}
+        placeholder="Search products" className="w-full border border-transparent bg-sand py-2.5 pr-3 pl-10 text-base outline-none transition-colors placeholder:text-ink-soft focus:border-ink focus:bg-white md:text-sm"
       />
-      {open && q.trim().length >= 2 && (
-        <div className="pop-in absolute top-full left-0 z-40 mt-1 w-full overflow-hidden border border-line bg-white shadow-xl shadow-black/10">
-          {results.length === 0 && <p className="p-4 text-sm text-ink-soft">No matches for “{q}”. Try a brand, or words like “socks” or “leggings”.</p>}
-          {results.map((r) => (
-            <Link key={r.slug} href={`/p/${r.slug}`} onClick={() => { setOpen(false); onDone?.(); }} className="flex items-center gap-3 border-b border-line p-2.5 last:border-0 hover:bg-sand-soft">
-              <span className="relative h-14 w-11 shrink-0 overflow-hidden bg-sand-soft">{r.image && <Image src={r.image} alt="" fill sizes="44px" className="object-cover" />}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{r.name}</span><span className="block text-xs text-ink-soft">{r.category}</span></span>
-              <span className="text-sm font-bold">{money(r.price)}</span>
+      {showing && (
+        <div id="search-suggestions" role="listbox" aria-label="Suggestions" className="pop-in absolute top-full right-0 left-0 z-40 mt-1 overflow-hidden border border-line bg-white shadow-xl shadow-black/10 md:left-auto md:w-[26rem]" data-testid="search-suggestions">
+          {data.total === 0 && data.categories.length === 0 && <p className="p-4 text-sm text-ink-soft">No matches for “{q}”. Try a brand, or words like “socks” or “leggings”.</p>}
+          {data.categories.map((c, i) => (
+            <Link key={c.href} id={optId(i)} role="option" aria-selected={active === i} href={c.href} onClick={() => { setOpen(false); onDone?.(); }}
+              className={`flex items-center justify-between gap-3 border-b border-line px-3 py-2.5 text-sm font-semibold ${active === i ? "bg-sand-soft" : "hover:bg-sand-soft"}`}>
+              <span>{c.name}</span><span aria-hidden>→</span>
             </Link>
           ))}
+          {data.items.map((r, j) => {
+            const i = data.categories.length + j;
+            return (
+              <Link key={r.slug} id={optId(i)} role="option" aria-selected={active === i} href={`/p/${r.slug}`} onClick={() => { setOpen(false); onDone?.(); }}
+                className={`flex items-center gap-3 border-b border-line p-2.5 last:border-0 ${active === i ? "bg-sand-soft" : "hover:bg-sand-soft"}`}>
+                <span className="relative h-14 w-11 shrink-0 overflow-hidden bg-sand-soft">{r.image && <Image src={r.image} alt="" fill sizes="44px" className="object-cover" />}</span>
+                <span className="min-w-0 flex-1"><span className="line-clamp-2 text-sm leading-snug font-semibold">{r.name}</span><span className="block text-xs text-ink-soft">{r.category}</span></span>
+                <span className="text-sm font-bold">{money(r.price)}</span>
+              </Link>
+            );
+          })}
+          {data.total > 0 && (
+            <Link id={optId(options.length - 1)} role="option" aria-selected={active === options.length - 1} href={all} onClick={() => { setOpen(false); onDone?.(); track("search", q.trim()); }}
+              className={`block px-3 py-3 text-center text-xs font-bold tracking-[0.08em] uppercase underline underline-offset-4 ${active === options.length - 1 ? "bg-sand-soft" : "hover:bg-sand-soft"}`}>
+              See all {data.total} {data.total === 1 ? "result" : "results"}
+            </Link>
+          )}
         </div>
       )}
     </form>
@@ -171,7 +209,7 @@ export function Header({ categories, announcements, loggedIn, winter = false, sa
               ? <Link href="/sale" className="shrink-0 whitespace-nowrap bg-[#E3202A] px-2.5 py-1.5 text-[12px] font-bold tracking-[0.08em] text-white uppercase hover:bg-[#4A1420]" title={sale}>Sale</Link>
               : <Link href="/sale" className={`${navLink(pathname === "/sale")} text-madder`}>Sale</Link>}
           </nav>
-          <div className="ml-auto hidden w-full max-w-xs md:block lg:hidden xl:block xl:max-w-[13rem] 2xl:max-w-[18rem]"><SearchBox /></div>
+          <div className="ml-auto hidden w-full max-w-xs md:block lg:hidden xl:block xl:max-w-[15rem] 2xl:max-w-[18rem]"><SearchBox /></div>
           <div className="ml-auto flex items-center md:ml-0 lg:ml-auto xl:ml-0">
             <button aria-label="Search" className="grid size-11 place-items-center md:hidden lg:grid xl:hidden" onClick={() => setSearchOpen((v) => !v)}><Search size={22} /></button>
             <Link href={loggedIn ? "/account" : "/login"} aria-label={loggedIn ? "My account" : "Log in"} className="hidden size-10 place-items-center md:grid"><User size={22} /></Link>

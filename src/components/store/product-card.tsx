@@ -25,7 +25,6 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
   const soldOut = !p.inStock && !p.comingSoon;
   const badge = p.comingSoon ? { text: "Coming soon", cls: "bg-slate text-white" }
     : soldOut ? { text: "Sold out", cls: "bg-white text-ink" }
-    : p.discountPct > 0 && !p.comingSoon ? { text: `${p.discountPct}% off`, cls: "bg-madder text-white" }
     : p.tags.includes("new") ? { text: "New", cls: "bg-ink text-white" }
     : p.tags.includes("bestseller") ? { text: "Bestseller", cls: "bg-white text-ink" } : null;
 
@@ -41,21 +40,25 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
         <button type="button" onClick={toggleWish} aria-label={heart ? `Remove ${p.name} from wishlist` : `Add ${p.name} to wishlist`} aria-pressed={heart} className="absolute top-1 right-1 grid size-11 place-items-center">
           <span className="grid size-8 place-items-center rounded-full bg-white/90"><Heart size={16} className={heart ? "fill-madder text-madder" : ""} aria-hidden /></span>
         </button>
-        {p.inStock && p.singleVariantId && (
-          <button type="button" onClick={() => add(p.singleVariantId!)} aria-label={`Add ${p.name} to cart`} className="absolute right-2 bottom-2 grid size-9 place-items-center bg-ink text-white transition-colors hover:bg-madder">
-            <Plus size={18} aria-hidden />
-          </button>
-        )}
         {p.comingSoon && p.launchNote && p.launchNote.trim().toLowerCase() !== "coming soon" && <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-ink/80 px-2 py-1.5 text-center text-[11px] font-bold tracking-[0.06em] text-white uppercase">{p.launchNote}</span>}
       </div>
       <div className="flex flex-1 flex-col pt-2.5">
-        {p.brandName && <p className="mb-0.5 truncate text-[11px] font-extrabold tracking-[0.08em] uppercase">{p.brandSlug ? <Link href={`/brands/${p.brandSlug}`} className="relative -my-1.5 inline-block py-1.5 pr-2 hover:text-madder">{p.brandName}</Link> : p.brandName}</p>}
+        {/* Always one brand line (empty when there's no brand), so names and prices line up across a row. */}
+        <p className="mb-0.5 min-h-[1rem] truncate text-[11px] font-extrabold tracking-[0.08em] uppercase">{p.brandName ? (p.brandSlug ? <Link href={`/brands/${p.brandSlug}`} className="relative -my-1.5 inline-block py-1.5 pr-2 hover:text-madder">{p.brandName}</Link> : p.brandName) : null}</p>
         <h3 className={`line-clamp-2 text-[13px] leading-snug sm:text-sm ${p.brandName ? "text-ink-soft" : "font-semibold"}`}><Link href={`/p/${p.slug}`} className="hover:underline">{p.name}</Link></h3>
         {p.ratingCount > 0 && <p className="mt-0.5 flex items-center gap-1 text-xs"><Star size={12} className="fill-ink" aria-hidden /><b>{p.rating.toFixed(1)}</b><span className="text-ink-soft">({p.ratingCount})</span></p>}
-        <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-sm">
-          <span className="font-bold">{money(p.price)}</span>
-          {p.mrp > p.price && !p.comingSoon && <><s className="text-xs text-ink-soft">{money(p.mrp)}</s><span className="text-xs font-bold text-madder">{p.discountPct}% off</span></>}
-        </p>
+        <div className="mt-1 flex items-start justify-between gap-2">
+          <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+            <span className="font-bold">{money(p.price)}</span>
+            {p.mrp > p.price && !p.comingSoon && <><s className="text-xs text-ink-soft">{money(p.mrp)}</s><span className="text-xs font-bold text-madder">{p.discountPct}% off</span></>}
+          </p>
+          {/* Quick add sits by the price (not on the photo, where it hid colour names printed on combo photos). */}
+          {p.inStock && p.singleVariantId && (
+            <button type="button" onClick={() => add(p.singleVariantId!, 1, { toast: p.name })} aria-label={`Add ${p.name} to cart`} className="-mt-1 -mr-1 grid size-10 shrink-0 place-items-center border border-ink text-ink transition-colors hover:bg-ink hover:text-white" data-testid="quick-add">
+              <Plus size={18} aria-hidden />
+            </button>
+          )}
+        </div>
         {/* Store-wide promises, switched on by the layout (data-ship24 / data-cod on <main>) while they're true. */}
         {p.inStock && (
           <p className="perk-line mt-0.5 items-center gap-x-2 text-[11px] font-semibold text-pine">
@@ -68,17 +71,20 @@ export function ProductCard({ p, priority = false, wished = false }: { p: Card; 
           ? <p className="mt-0.5 inline-block bg-gold-soft px-1.5 py-0.5 text-[11px] font-semibold text-maroon" data-testid="card-pack">{(p.minPieces ?? 1) > 1 ? `Pack of ${p.pack.pieces} · pick your colours` : `${p.pack.pieces} for ${money(p.pack.price)} · pick your colours`}</p>
           : p.readyPacks?.length
             // Ready-made packs: the price above is for the smallest pack, so say so on the card.
-            ? <p className="mt-0.5 inline-block bg-gold-soft px-1.5 py-0.5 text-[11px] font-semibold text-maroon" data-testid="card-ready-pack">{p.readyPacks.length > 1 ? `Pack of ${p.readyPacks.slice(0, -1).join(", ")} or ${p.readyPacks.at(-1)}` : `Pack of ${p.readyPacks[0]}`}</p>
+            ? <p className="mt-0.5 inline-block bg-gold-soft px-1.5 py-0.5 text-[11px] font-semibold text-maroon" data-testid="card-ready-pack">{p.readyPacks.length > 1 ? `Pack of ${p.readyPacks.slice(0, -1).join(", ")} or ${p.readyPacks.at(-1)}`
+                // The name already says "Pack of 4": say what each piece costs instead of repeating it.
+                : new RegExp(`\\b(pack of ${p.readyPacks[0]}|combo)\\b`, "i").test(p.name) ? `${money(Math.round(p.price / p.readyPacks[0] / 100) * 100)} a piece` : `Pack of ${p.readyPacks[0]}`}</p>
             : (p.minPieces ?? 1) > 1 && <p className="mt-0.5 inline-block bg-sand-soft px-1.5 py-0.5 text-[11px] font-semibold">Sold in {p.minPieces}s · mix any sizes</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold">
-          {p.colors.length > 1 && (
+          {p.colors.length > 1 && p.pack ? <span className="text-ink-soft">{p.colors.length} colours</span> : p.colors.length > 1 && (
             <span className="flex items-center gap-1" aria-label={`${p.colors.length} colours`}>
               {p.colors.slice(0, 4).map((c) => <span key={c.name} title={c.name} className="size-3 rounded-full ring-1 ring-black/15" style={{ background: c.hex ?? "#ddd" }} />)}
               {p.colors.length > 4 && <span className="text-ink-soft">+{p.colors.length - 4}</span>}
             </span>
           )}
           {p.comingSoon || soldOut ? <span className="flex items-center gap-1 text-slate"><Bell size={11} aria-hidden />Notify me</span>
-            : p.lowStock && p.showStockCount ? <span className="text-madder">Only {p.totalStock} left</span>
+            // Only when it's really low: on nearly every card it meant nothing and hid "Free delivery".
+            : p.lowStock && p.showStockCount && p.totalStock <= 3 ? <span className="text-madder">Only {p.totalStock} left</span>
             : p.freeDelivery ? <span className="text-pine">Free delivery</span> : null}
         </div>
       </div>

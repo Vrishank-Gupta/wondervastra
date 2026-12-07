@@ -105,7 +105,7 @@ export function collectionFacts(name: string, items: GuideProduct[], s: StoreSet
   /** "ages 2 to 11", or "babies and children up to 14 years" when month sizes are in the mix. */
   const ages = (ps: GuideProduct[]) => {
     const sz = ps.flatMap((p) => p.sizes);
-    const yrs = sz.map((x) => x.match(/(\d+)\s*[–-]\s*(\d+)\s*Y/)).filter(Boolean).map((m) => [Number(m![1]), Number(m![2])]);
+    const yrs = sz.map((x) => x.match(/(\d+(?:\.\d+)?)\s*[–-]\s*(\d+(?:\.\d+)?)\s*Y/)).filter(Boolean).map((m) => [Number(m![1]), Number(m![2])]);
     const months = sz.some((x) => /\d\s*M\b/.test(x));
     if (!yrs.length) return months ? "babies (0–24 months)" : "children";
     const lo = Math.min(...yrs.map((y) => y[0])), hi = Math.max(...yrs.map((y) => y[1]));

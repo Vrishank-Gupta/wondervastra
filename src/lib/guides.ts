@@ -38,7 +38,7 @@ export async function guideProducts(slug?: string): Promise<GuideProduct[]> {
 
 /** "4–6 Y" → [4, 6]. */
 export function ageRange(s: string): [number, number] | null {
-  const m = s.match(/(\d+)\s*[–-]\s*(\d+)\s*Y/i);
+  const m = s.match(/(\d+(?:\.\d+)?)\s*[–-]\s*(\d+(?:\.\d+)?)\s*Y/i);
   return m ? [Number(m[1]), Number(m[2])] : null;
 }
 /** The chart row for a child of `age` full years: the range that starts at or below it and ends above it. */

@@ -4,6 +4,7 @@ import { CartDrawer } from "@/components/store/cart-drawer";
 import { Tracker } from "@/components/store/tracker";
 import { Suspense } from "react";
 import { NavProgress } from "@/components/store/nav-progress";
+import { BackToTop } from "@/components/store/back-to-top";
 import { Footer, WhatsAppFab } from "@/components/store/footer";
 import { Header, MobileTabBar } from "@/components/store/header";
 import { getCustomer } from "@/lib/auth";
@@ -48,6 +49,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
       <MobileTabBar loggedIn={Boolean(customer)} />
       <WhatsAppFab number={settings.whatsappNumber} />
       <Suspense fallback={null}><Tracker /><NavProgress /></Suspense>
+      <BackToTop />
       <CartDrawer />
       </div>
     </CartProvider>

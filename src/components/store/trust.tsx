@@ -23,7 +23,8 @@ export function PerksBar({ settings, className = "" }: { settings: StoreSettings
     { icon: BadgeCheck, text: "100% original" },
   ].filter(Boolean) as { icon: typeof Truck; text: string; strong?: boolean }[];
   return (
-    <ul aria-label="Why shop with us" className={`scrollbar-none flex items-center gap-x-5 overflow-x-auto text-[13px] ${className}`} data-testid="perks">
+    // On phones the row scrolls sideways: a fade at the right edge shows there's more.
+    <ul aria-label="Why shop with us" className={`scrollbar-none flex items-center gap-x-5 overflow-x-auto text-[13px] [mask-image:linear-gradient(to_right,#000_85%,transparent)] sm:[mask-image:none] ${className}`} data-testid="perks">
       {items.map((i) => (
         <li key={i.text} className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap ${i.strong ? "font-semibold text-ink" : "text-ink-soft"}`}>
           <i.icon size={15} strokeWidth={1.75} aria-hidden className={i.strong ? "text-pine" : ""} />{i.text}

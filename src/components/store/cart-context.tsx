@@ -7,7 +7,8 @@ type CartCtx = {
   items: CartItem[];
   count: number;
   ready: boolean;
-  add: (variantId: string, qty?: number, opts?: { open?: boolean }) => void;
+  /** `toast`: say "Added" briefly instead of opening the cart (quick add from a product card). */
+  add: (variantId: string, qty?: number, opts?: { open?: boolean; toast?: string }) => void;
   setQty: (variantId: string, qty: number) => void;
   remove: (variantId: string) => void;
   clear: () => void;
@@ -38,6 +39,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [attribution, setAttribution] = useState<Attribution>({});
   const [ready, setReady] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; at: number } | null>(null);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
 
   // The saved cart is loaded once (development runs start-up effects twice; loading twice would double it).
   const loaded = useRef(false);
@@ -81,7 +84,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const found = cur.find((i) => i.variantId === variantId);
       return found ? cur.map((i) => (i.variantId === variantId ? { ...i, qty: i.qty + qty } : i)) : [...cur, { variantId, qty }];
     });
-    if (opts?.open !== false) setDrawerOpen(true);
+    if (opts?.toast) setToast({ text: opts.toast, at: Date.now() });
+    else if (opts?.open !== false) setDrawerOpen(true);
   }, []);
   const setQty = useCallback((variantId: string, qty: number) => {
     setItems((cur) => (qty <= 0 ? cur.filter((i) => i.variantId !== variantId) : cur.map((i) => (i.variantId === variantId ? { ...i, qty } : i))));
@@ -95,7 +99,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     () => ({ items, count: items.reduce((a, i) => a + i.qty, 0), ready, add, setQty, remove, clear, replaceAll, drawerOpen, setDrawerOpen, coupon, setCoupon, attribution }),
     [items, ready, add, setQty, remove, clear, replaceAll, drawerOpen, coupon, setCoupon, attribution],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {/* Quick add from a card: a short note above the bottom bar, so the shopper keeps browsing. */}
+      {toast && (
+        <div role="status" aria-live="polite" key={toast.at} data-testid="cart-toast"
+          className="pop-in fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-[70] mx-auto flex max-w-md items-center justify-between gap-3 bg-ink px-4 py-3 text-sm text-white shadow-lg md:bottom-6">
+          <span className="min-w-0 truncate"><b>Added</b> · {toast.text}</span>
+          <button type="button" onClick={() => { setToast(null); setDrawerOpen(true); }} className="shrink-0 text-xs font-bold tracking-[0.08em] uppercase underline underline-offset-4">View cart</button>
+        </div>
+      )}
+    </Ctx.Provider>
+  );
 }
 export function useCart() {
   const c = useContext(Ctx);

@@ -4,6 +4,9 @@ import { cheapestSet, isBottom, isSetName, isTop, parseChoice } from "./sets";
 import { sizeKey } from "./utils";
 import { cache } from "react";
 import { memo } from "./memo";
+import { parseCombo } from "./combos";
+import { searchMatch } from "./search";
+import { colourHex } from "./listing-presets";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { bestSalePrice, isLive, isOpenEnded, type OfferRule, type SaleRule } from "./pricing";
@@ -19,6 +22,8 @@ export type ProductCard = {
   pack?: { pieces: number; price: number } | null;
   id: string; name: string; slug: string; shortDescription: string | null;
   categoryId: string; categoryName: string; categorySlug: string;
+  /** Words shoppers may search by beyond the name: main category, who it's for (men / women / kids). */
+  searchWords?: string;
   brandId: string | null; brandName: string | null; brandSlug: string | null; isHouse: boolean;
   images: { url: string; alt: string | null }[];
   price: number; mrp: number; discountPct: number; saleName: string | null; saleBadge: string | null; saleEndsAt: number | null;
@@ -128,6 +133,9 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
     db.select({ id: reviews.productId, avg: sql<number>`avg(${reviews.rating})`, n: sql<number>`count(*)` }).from(reviews).where(eq(reviews.status, "approved")).groupBy(reviews.productId),
   ]);
   const now = Date.now();
+  // Swatch colours by name, from the options that have one (the single Lyra colours), for combos named by colour.
+  const hexByName = new Map<string, string>();
+  for (const v of vars) if (v.colorHex && v.option2 !== "Default" && !hexByName.has(v.option2.toLowerCase())) hexByName.set(v.option2.toLowerCase(), v.colorHex);
   return rows.flatMap((p) => {
     const cat = cats.find((c) => c.id === p.categoryId);
     if (!cat || !cat.active) return [];
@@ -159,10 +167,13 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
     // Only real colours get dots on the card; text options such as Top / Bottom don't.
     // A piece named with its colour ("Top (Black)") shows one dot for that colour, not one per piece.
     vs.forEach((v) => { if (v.option2 !== "Default" && v.colorHex) { const pc = parseChoice(v.option2); colors.set(isTop(v.option2) || isBottom(v.option2) || isSetName(v.option2) ? pc.colour ?? "" : v.option2, v.colorHex); } });
+    // A combo ("Pack of 2: White + Black") is in each of its colours, so it shows their dots and a colour filter finds it.
+    vs.forEach((v) => { const c = parseCombo(v.option2); if (c && c.colours.length) c.colours.forEach((name) => colors.set(name, hexByName.get(name.toLowerCase()) ?? colourHex(name))); });
     colors.delete("");
     return [{
       id: p.id, name: p.name, slug: p.slug, shortDescription: p.shortDescription,
       categoryId: p.categoryId, categoryName: cat.name, categorySlug: cat.slug,
+      searchWords: (() => { const parent = cat.parentId ? cats.find((c) => c.id === cat.parentId) : null; const who = cat.audience ?? parent?.audience ?? ""; return [parent?.name, who.replace(/,/g, " ").replace("all", "men women kids"), /kid/.test(who) ? "kids children" : ""].filter(Boolean).join(" "); })(),
       brandId: brand?.id ?? null, brandName: brand?.name ?? null, brandSlug: brand?.slug ?? null, isHouse: brand?.isHouse ?? false,
       images: imgs.filter((i) => i.productId === p.id).map((i) => ({ url: i.url, alt: i.alt })),
       price: cardPrice, mrp, discountPct: mrp > cardPrice ? Math.round(((mrp - cardPrice) / mrp) * 100) : 0,
@@ -184,6 +195,8 @@ export const getAllCards = cache((): Promise<ProductCard[]> => memo("cards", asy
 
 export type Filters = {
   q?: string; category?: string; brand?: string; collection?: string; sort?: string; color?: string; size?: string;
+  /** Shop all: take turns between categories, so no range is buried 70 items down. */
+  mix?: boolean;
   min?: number; max?: number; onSale?: boolean; inStock?: boolean; freeDelivery?: boolean;
 };
 
@@ -196,13 +209,10 @@ export function applyFilters(cards: ProductCard[], f: Filters) {
   }
   if (f.collection) out = out.filter((c) => c.tags.includes(f.collection!));
   if (f.q) {
-    const terms = f.q.toLowerCase().split(/\s+/).filter(Boolean);
     out = out
       .map((c) => {
-        const hay = [c.brandName, c.name, c.categoryName, c.shortDescription, ...c.tags, ...c.colors.map((x) => x.name)].join(" ").toLowerCase();
-        const name = c.name.toLowerCase();
-        const matches = terms.every((t) => hay.includes(t) || hay.includes(t.replace(/s$/, "")));
-        return { c, matches, score: terms.filter((t) => name.includes(t)).length };
+        const hay = [c.brandName, c.name, c.categoryName, c.searchWords, c.shortDescription, ...c.tags, ...c.colors.map((x) => x.name)].join(" ");
+        return { c, ...searchMatch(f.q!, hay, `${c.brandName ?? ""} ${c.name} ${c.categoryName}`) };
       })
       .filter((x) => x.matches)
       .sort((a, b) => b.score - a.score)
@@ -227,7 +237,17 @@ export function applyFilters(cards: ProductCard[], f: Filters) {
   const rank = (c: ProductCard) => (c.inStock ? 0 : c.comingSoon ? 2 : 1);
   // Unless the shopper picked an order, single items come before combos and packs (the owner's listing sheet).
   const combo = (c: ProductCard) => (!f.sort && (c.pack || c.readyPacks?.length) ? 1 : 0);
-  return sorted.sort((a, b) => rank(a) - rank(b) || combo(a) - combo(b));
+  const ranked = sorted.sort((a, b) => rank(a) - rank(b) || combo(a) - combo(b));
+  if (!f.mix || f.sort || f.q) return ranked;
+  // Round-robin by category within each group (buyable, sold out, coming soon), keeping each category's own order.
+  const out2: ProductCard[] = [];
+  for (const r of [0, 1, 2]) {
+    const lists = new Map<string, ProductCard[]>();
+    for (const c of ranked) if (rank(c) === r) (lists.get(c.categoryId) ?? lists.set(c.categoryId, []).get(c.categoryId)!).push(c);
+    const qs = [...lists.values()];
+    while (qs.some((l) => l.length)) for (const l of qs) { const c = l.shift(); if (c) out2.push(c); }
+  }
+  return out2;
 }
 
 export const getProductBySlug = cache(async (slug: string) => {

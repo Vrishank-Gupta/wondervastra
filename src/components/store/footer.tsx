@@ -10,18 +10,7 @@ import { areaLabel } from "@/lib/delivery-area";
 import { waLink } from "@/lib/utils";
 import { Logo } from "../brand-logo";
 
-export function WhatsAppFab({ number }: { number: string }) {
-  if (!number) return null;
-  return (
-    <a
-      href={waLink(number, "Hi WonderVastra, I have a question.")}
-      target="_blank" rel="noreferrer" aria-label="Chat with us on WhatsApp"
-      className="fixed right-4 bottom-20 z-20 grid size-12 place-items-center rounded-full bg-[#25D366] text-white shadow-lg shadow-black/20 md:bottom-6 no-print"
-    >
-      <MessageCircle size={22} aria-hidden />
-    </a>
-  );
-}
+export { WhatsAppFab } from "./whatsapp-fab";
 
 export function TrustStrip({ settings }: { settings: StoreSettings }) {
   const online = capabilities().onlinePayments;

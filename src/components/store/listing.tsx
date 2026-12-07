@@ -4,7 +4,7 @@ import { SearchX } from "lucide-react";
 import { Suspense } from "react";
 import { applyFilters, type Filters, type ProductCard } from "@/lib/catalog";
 import { SIZE_SETS } from "@/lib/listing-presets";
-import { ActiveFilters, DesktopFilters, MobileFilters, SortSelect, type FacetData } from "./filters";
+import { ActiveFilters, DesktopFilters, MobileFilters, PendingDim, SortSelect, type FacetData } from "./filters";
 import { ProductGrid } from "./product-grid";
 import { EmptyLinks } from "./empty-links";
 import { getCustomer } from "@/lib/auth";
@@ -22,7 +22,7 @@ export function filtersFromParams(sp: SP): Filters {
   };
 }
 /** Filters a shopper set that should follow them to another range (Under ₹500, a brand, a size…). */
-const CARRY = ["min", "max", "brand", "color", "size", "onSale", "inStock", "freeDelivery", "sort"] as const;
+const CARRY = ["q", "min", "max", "brand", "color", "size", "onSale", "inStock", "freeDelivery", "sort"] as const;
 /** Adds the shopper's filters to a link, so "Under ₹500" then Women shows women's items under ₹500. */
 export function withFilters(href: string, sp: SP) {
   const keep = new URLSearchParams();
@@ -58,7 +58,18 @@ export async function wishedIds() {
 export async function Listing({ cards, filters, empty }: { cards: ProductCard[]; filters: Filters; empty?: { title: string; text: string } }) {
   const results = applyFilters(cards, filters);
   const filtered = Object.entries(filters).some(([k, v]) => k !== "sort" && k !== "collection" && v !== undefined && v !== false && v !== "");
-  const facets = facetsFrom(cards);
+  // Each filter offers only what's left with the other filters applied, so no choice leads to an empty page.
+  const without = (...keys: (keyof Filters)[]) => applyFilters(cards, { ...filters, ...Object.fromEntries(keys.map((k) => [k, k === "onSale" || k === "inStock" || k === "freeDelivery" ? false : undefined])) });
+  const facets: FacetData = {
+    ...facetsFrom(cards),
+    brands: facetsFrom(without("brand")).brands,
+    colors: facetsFrom(without("color")).colors,
+    sizes: facetsFrom(without("size")).sizes,
+    prices: without("min", "max").map((c) => c.price),
+    // A toggle shows only when it would change the list (or is already on).
+    toggles: (() => { const base = without("inStock", "onSale", "freeDelivery"); const splits = (f: (c: ProductCard) => boolean) => base.some(f) && base.some((c) => !f(c)); return { inStock: splits((c) => c.inStock), onSale: splits((c) => c.discountPct > 0), freeDelivery: splits((c) => c.freeDelivery) }; })(),
+    hasRatings: cards.some((c) => c.ratingCount > 0),
+  };
   const wished = await wishedIds();
   return (
     <Suspense>
@@ -67,14 +78,14 @@ export async function Listing({ cards, filters, empty }: { cards: ProductCard[];
         <div className="min-w-0 flex-1">
           <div className="mb-4 flex items-center justify-between gap-2">
             <p className="text-sm text-ink-soft" aria-live="polite">{results.length} {results.length === 1 ? "item" : "items"}</p>
-            <div className="flex items-center gap-2"><MobileFilters facets={facets} count={results.length} /><SortSelect /></div>
+            <div className="flex items-center gap-2"><MobileFilters facets={facets} count={results.length} /><SortSelect ratings={facets.hasRatings} /></div>
           </div>
           <ActiveFilters facets={facets} />
-          {results.length ? <ProductGrid products={results} wished={wished} priorityCount={4} /> : (
+          {results.length ? <PendingDim><ProductGrid products={results} wished={wished} priorityCount={4} /></PendingDim> : (
             <div className="card flex flex-col items-center gap-3 p-10 text-center">
               <SearchX size={32} strokeWidth={1.25} aria-hidden />
               <p className="font-display text-2xl">{filters.q ? `Nothing found for “${filters.q}”` : filtered ? "No items match these filters" : empty?.title ?? "Nothing here yet"}</p>
-              <p className="text-sm text-ink-soft">{filters.q || filtered ? "Try a broader search, or browse everything we have." : empty?.text ?? "New stock is on the way. Have a look at everything else we have."}</p>
+              <p className="text-sm text-ink-soft">{filters.q ? "Check the spelling, try a shorter word, or browse below." : filtered ? "Take off a filter above to see more." : empty?.text ?? "New stock is on the way. Have a look at everything else we have."}</p>
               {filters.q && (
                 <div className="flex flex-wrap justify-center gap-2" data-testid="search-ideas">
                   <span className="w-full text-xs font-bold tracking-[0.08em] text-ink-soft uppercase">Try</span>
