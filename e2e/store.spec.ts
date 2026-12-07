@@ -1432,6 +1432,10 @@ test("visitors: page views, time on page, product views, add to cart and searche
   await page.goto("/shop?q=thermal");
   await expect.poll(views, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
   await expect.poll(async () => Number((await one("select count(*) n from site_events where type='add_to_cart'")).n)).toBe(1);
+  // Time on page is sent when the shopper leaves or switches apps; switch away here, as a beacon sent while the
+  // browser itself navigates can be dropped.
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
   await expect.poll(async () => Number((await one("select max(duration_ms) n from page_views")).n)).toBeGreaterThan(0);
   const pid = (await one("select id from products where slug='rupa-boys-thermal-top'")).id;
   expect(Number((await one("select count(*) n from page_views where product_id=?", [pid as string])).n)).toBe(1);
@@ -2376,8 +2380,17 @@ test("combos as their own listings: stock comes from the single colours, never o
   expect(order.indexOf("/p/e2e-pant-white")).toBeGreaterThanOrEqual(0);
   expect(order.indexOf("/p/e2e-pant-white")).toBeLessThan(order.indexOf("/p/e2e-pant-combo-wb"));
   // One size fits all, and the page says so.
+  // Its size guide sits beside it, and a note shows together with a table.
+  await db.execute({ sql: "update products set size_guide=?, size_chart=? where slug='e2e-pant-white'", args: ["Free size: one size, with an elastic waist.", JSON.stringify([{ title: "Measurements", columns: ["Size", "Waist (in)"], rows: [["Free size", "26–34"]] }])] });
   await page.goto("/p/e2e-pant-white");
   await expect(page.getByTestId("free-size")).toContainText("Free size");
+  await page.getByTestId("size-guide-open").click();
+  const guide = page.getByTestId("size-guide");
+  await expect(guide).toContainText("Free size: one size, with an elastic waist.");
+  await expect(guide).toContainText("26–34");
+  // One size only: no "between sizes" advice.
+  await expect(guide.getByTestId("fit-tip")).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // The combo is on sale as long as both colours are; two of the same needs two pieces.
   await page.goto("/p/e2e-pant-combo-wb");

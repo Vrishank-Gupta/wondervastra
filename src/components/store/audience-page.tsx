@@ -1,3 +1,4 @@
+import { tilePhoto } from "@/lib/variety";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -35,7 +36,7 @@ export async function AudiencePage({ who, searchParams }: { who: Who; searchPara
   const label = AUDIENCES.find((a) => a.key === who)!.label;
   const ids = idsFor(cats, who);
   const items = cards.filter((c) => ids.has(c.categoryId));
-  const photo = (id: string, image: string | null) => image ?? cards.find((c) => (c.categoryId === id || ranges.find((r) => r.id === id)?.subs.some((s) => s.id === c.categoryId)) && ids.has(c.categoryId))?.images[0]?.url ?? null;
+  const photo = (id: string, image: string | null) => image ?? tilePhoto(cards.filter((c) => (c.categoryId === id || ranges.find((r) => r.id === id)?.subs.some((s) => s.id === c.categoryId)) && ids.has(c.categoryId)));
   return (
     <>
       <JsonLd data={[breadcrumbs([{ name: "Home", path: "/" }, { name: label, path: `/${who}` }]), itemList(label, items.filter((c) => c.inStock)), { "@context": "https://schema.org", "@type": "CollectionPage", name: label, url: abs(`/${who}`) }]} />

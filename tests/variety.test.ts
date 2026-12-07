@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { familyOf, interleave, varied } from "@/lib/variety";
+import { familyOf, interleave, tilePhoto, varied } from "@/lib/variety";
 
 const c = (id: string, name: string) => ({ id, name });
 describe("home rows show a mix", () => {
@@ -17,5 +17,16 @@ describe("home rows show a mix", () => {
     const women = [c("w1", "Lux Lyra Premium Straight Pant – White"), c("w2", "Lux Lyra Pant Combo – White + Black")];
     const kids = [c("k1", "Night Suit – 1 Y"), c("k2", "Night Suit – 2 Y"), c("k3", "Kids Thermal")];
     expect(interleave([men, women, kids], 5).map((x) => x.id)).toEqual(["m1", "w1", "k1", "m2", "k3"]);
+  });
+});
+
+describe("category and brand tiles", () => {
+  it("use a single item's photo, not a combo or pack cover", () => {
+    const pick = { images: [{ url: "pick-any-3.jpg" }], pack: { pieces: 3, price: 1 }, readyPacks: [] };
+    const combo = { images: [{ url: "combo.jpg" }], pack: null, readyPacks: [2] };
+    const single = { images: [{ url: "white.jpg" }], pack: null, readyPacks: [] };
+    expect(tilePhoto([pick, combo, single])).toBe("white.jpg");
+    expect(tilePhoto([pick, combo])).toBe("pick-any-3.jpg");
+    expect(tilePhoto([])).toBeNull();
   });
 });

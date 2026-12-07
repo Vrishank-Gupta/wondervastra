@@ -26,7 +26,7 @@ import { isLive, isOpenEnded, offerTiers } from "@/lib/pricing";
 import { money } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
 import { bannerSrc } from "@/lib/home-banners";
-import { interleave, varied } from "@/lib/variety";
+import { interleave, tilePhoto, varied } from "@/lib/variety";
 
 export const metadata: Metadata = { alternates: { canonical: "/", types: { "text/markdown": "/llms.txt" } } };
 
@@ -60,7 +60,7 @@ export default async function Home() {
     const ranges = rangesFor(categories, who);
     const live = ranges.filter((r) => !r.comingSoon);
     const ids = idsFor(categories, who);
-    const listingPhoto = cards.find((p) => ids.has(p.categoryId) && p.images[0])?.images[0]?.url ?? null;
+    const listingPhoto = tilePhoto(cards.filter((p) => ids.has(p.categoryId)));
     // Men and Kids use the store's own banner shots; Women uses the owner's Dollar Ultra women's photo on its own background.
     const banner = who === "men" ? bannerSrc("brands") : who === "kids" ? bannerSrc("kids") : bannerSrc("women");
     // Tiles: the women's banner leaves room above her for slide text, so her tile uses the product photo instead.
@@ -206,7 +206,7 @@ export default async function Home() {
           <SectionTitle title="Shop by brand" href="/brands" cta="All brands" />
           <div className="rail lg:grid lg:grid-cols-[repeat(var(--n),minmax(0,1fr))] lg:gap-3" style={{ "--n": Math.min(5, partners.length + (house ? 1 : 0)) } as React.CSSProperties}>
             {[...(house ? [house] : []), ...partners].slice(0, 10).map((b) => (
-              <div key={b.id} className="w-[42%] shrink-0 sm:w-[28%] lg:w-auto"><BrandTile brand={b} photo={b.image ?? cards.find((c) => c.brandId === b.id && c.inStock && c.images[0])?.images[0]?.url} /></div>
+              <div key={b.id} className="w-[42%] shrink-0 sm:w-[28%] lg:w-auto"><BrandTile brand={b} photo={b.image ?? tilePhoto(cards.filter((c) => c.brandId === b.id && c.inStock)) ?? undefined} /></div>
             ))}
           </div>
         </section>

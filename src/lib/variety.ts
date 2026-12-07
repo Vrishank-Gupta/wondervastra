@@ -26,3 +26,9 @@ export function interleave<T extends { id: string; name: string }>(lists: T[][],
   pass(true); pass(false);
   return out;
 }
+
+/** The photo for a category or brand tile: from a single item, not a combo or pack (their covers are collages). */
+export function tilePhoto<T extends { images: { url: string }[]; pack?: unknown; readyPacks?: number[] }>(list: T[]): string | null {
+  const single = list.find((c) => c.images[0] && !c.pack && !c.readyPacks?.length);
+  return (single ?? list.find((c) => c.images[0]))?.images[0]?.url ?? null;
+}

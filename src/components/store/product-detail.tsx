@@ -8,7 +8,7 @@ import { BuyReassurance } from "./reassurance";
 import { money } from "@/lib/format";
 import { ProductGallery } from "./product-gallery";
 import { track } from "./tracker";
-import { SizeGuideButton, SizeTables, type SizeTable } from "./size-guide";
+import { fitTip, SizeGuideButton, SizeTables, type SizeTable } from "./size-guide";
 import NextImage from "next/image";
 import { useCart } from "./cart-context";
 import { QtyStepper } from "./cart-drawer";
@@ -266,7 +266,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           <PackBuilder productId={p.id} name={p.name} packs={p.packs!} singles={(p.minPieces ?? 1) <= 1} variants={variants} sizeLabel={p.option1Label} onColour={(c) => { if (tagged) { setColor(c); setImgIdx(0); } }}
             sizeHeights={p.sizeHeights} maxPerOrder={p.maxPerOrder} maxPerCustomer={p.maxPerCustomer} initialSize={initial?.size} cannotPay={cannotPay} onPrice={setPackPrice}
             reassurance={<BuyReassurance settings={{ ...settings, codEnabled: codHere, returnWindowDays: p.returnable ? settings.returnWindowDays : 0 }} online={settings.onlinePayments} className="mt-3 md:text-left" />}
-            sizeGuide={<SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeChart?.length ? null : p.sizeGuide} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} name={p.name} />} />
+            sizeGuide={<SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeGuide} tip={fitTip(p.name, sizes)} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} name={p.name} />} />
         ) : <>
         {pieces ? (() => {
           const now = choiceOf(color);
@@ -332,13 +332,14 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
         )}
         {/* One size fits all: say so, so nobody wonders where the sizes are. */}
         {sizes.length === 1 && sizes[0] === "Free size" && (
-          <p data-testid="free-size" className="mt-5 text-xs font-bold tracking-[0.08em] uppercase">{p.option1Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">Free size</span></p>
+          <div className="mt-5 flex items-center justify-between gap-3"><p data-testid="free-size" className="text-xs font-bold tracking-[0.08em] uppercase">{p.option1Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">Free size</span></p>
+            <SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeGuide} tip={fitTip(p.name, sizes)} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} name={p.name} /></div>
         )}
         {(sizes.length > 1 || sizes[0] !== "Free size") && (
           <fieldset id="size-picker" className={`mt-5 ${sizeError && choosing ? "-m-2 border border-clay p-2" : ""}`}>
             <legend className="mb-2 flex w-full items-center justify-between gap-3 text-xs font-bold tracking-[0.08em] uppercase">
               <span>{choosing ? `Select ${p.option1Label.toLowerCase()}` : p.option1Label}</span>
-              <span className="tracking-normal normal-case"><SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeChart?.length ? null : p.sizeGuide} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} selected={size || undefined} name={p.name} /></span>
+              <span className="tracking-normal normal-case"><SizeGuideButton tables={p.sizeChart ?? []} note={p.sizeGuide} tip={fitTip(p.name, sizes)} charts={images.filter((im) => /size chart|size guide/i.test(im.alt ?? ""))} selected={size || undefined} name={p.name} /></span>
             </legend>
             <div className="flex flex-wrap gap-2">
               {sizes.map((s) => {

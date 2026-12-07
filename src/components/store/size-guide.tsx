@@ -40,7 +40,16 @@ export function SizeTables({ tables, highlight }: { tables: SizeTable[]; highlig
 }
 
 /** "Size guide" link beside the sizes: opens the tables, the brand's chart photo and a fit tip. */
-export function SizeGuideButton({ tables, note, charts, selected, name }: { tables: SizeTable[]; note: string | null; charts: { url: string; alt: string | null }[]; selected?: string; name: string }) {
+/** The "between sizes" advice for what this is: kids grow, thermals sit snug, underwear and vests just fit. */
+export function fitTip(name: string, sizes: string[]): string | null {
+  // One size only: there's nothing to be between.
+  if (sizes.length && sizes.every((x) => /^free\s*size$/i.test(x))) return null;
+  if (sizes.some((x) => /\d\s*Y\b|years?/i.test(x))) return "Kids grow fast: if your child is between two ages, take the bigger size.";
+  if (/thermal|warmer|legging|pant/i.test(name)) return "Close-fitting wear like thermals and leggings sits snug on the body. If you're between sizes or prefer a looser fit, go one size up.";
+  if (/brief|trunk|vest|boxer|innerwear/i.test(name)) return "Measure around your waist (briefs and trunks) or chest (vests) in cm and pick the nearest size. Between two sizes? Take the bigger one.";
+  return "Between two sizes? Take the bigger one.";
+}
+export function SizeGuideButton({ tables, note, charts, selected, name, tip }: { tables: SizeTable[]; note: string | null; charts: { url: string; alt: string | null }[]; selected?: string; name: string; tip?: string | null }) {
   const [open, setOpen] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -67,7 +76,7 @@ export function SizeGuideButton({ tables, note, charts, selected, name }: { tabl
               {selected && <p className="text-sm">Your pick, <b>{selected}</b>, is highlighted.</p>}
               {tables.length > 0 && <SizeTables tables={tables} highlight={selected} />}
               {note && <p className="text-sm text-ink-soft">{note}</p>}
-              <p className="rounded-sm bg-sand-soft p-3 text-sm"><b>Between sizes?</b> Close-fitting wear like thermals and leggings sits snug on the body. Go one size up for kids who are growing fast or if you prefer a looser fit.</p>
+              {tip !== null && <p className="rounded-sm bg-sand-soft p-3 text-sm" data-testid="fit-tip"><b>Between sizes?</b> {tip ?? fitTip(name, [])}</p>}
               {charts.map((c) => (
                 <div key={c.url}>
                   <p className="mb-1 text-xs font-semibold text-ink-soft">From the brand</p>
