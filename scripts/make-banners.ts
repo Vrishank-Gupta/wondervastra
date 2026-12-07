@@ -9,7 +9,7 @@ import { asc, eq } from "drizzle-orm";
 import { db, schema } from "../src/db";
 
 const SETS: { name: string; from: string; slugs: string[]; whole?: string[] }[] = [
-  { name: "wvmen2", from: "wvmen1", slugs: ["lux-inferno-mens-thermal-warmer", "dollar-bigboss-brief-frenchie", "dollar-bigboss-gents-full-socks"] },
+  { name: "wvmen2", from: "wvmen1", slugs: ["lux-inferno-mens-thermal-warmer", "white-cotton-hanky-pack-of-6", "dollar-bigboss-gents-full-socks"] },
   { name: "wvwomen2", from: "wvwomen1", slugs: ["lux-lyra-premium-straight-pant-black", "thermal-top", "lux-lyra-premium-straight-pant-red"] },
   { name: "wvkids2", from: "wvkids1", slugs: ["kids-soft-cotton-night-suit-3-4-years", "dollar-ultra-kids-thermal-warmer", "amul-comfy-kids-thermal-warmer-v-neck"], whole: ["amul-comfy-kids-thermal-warmer-v-neck", "dollar-ultra-kids-thermal-warmer"] },
 ];
