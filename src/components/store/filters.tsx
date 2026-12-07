@@ -48,6 +48,43 @@ function useParamsEditor() {
   };
 }
 
+const rs = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+/** A price range in words: max 49900 (up to ₹499, Shop by budget) → "Under ₹500"; "₹300 – ₹600"; "Above ₹1,000". */
+export function priceLabel(min: string | null, max: string | null) {
+  const lo = Number(min) || 0, hi = Number(max) || 0;
+  if (lo && hi) return `${rs(lo)} – ${rs(hi)}`;
+  if (hi) return `Under ${rs(hi % 10000 === 9900 ? hi + 100 : hi)}`;
+  return `Above ${rs(lo)}`;
+}
+
+/**
+ * The filters in use, each with an × to remove it, above the results: a filter brought along from another page
+ * (Under ₹500, then Women) is visible and easy to take off.
+ */
+export function ActiveFilters({ facets }: { facets: FacetData }) {
+  const { params, set, clear } = useParamsEditor();
+  const chips: { label: string; remove: Record<string, string | null> }[] = [];
+  if (params.get("min") || params.get("max")) chips.push({ label: priceLabel(params.get("min"), params.get("max")), remove: { min: null, max: null } });
+  const brands = params.get("brand")?.split(",").filter(Boolean) ?? [];
+  for (const b of brands) chips.push({ label: facets.brands.find((x) => x.slug === b)?.name ?? b, remove: { brand: brands.filter((x) => x !== b).join(",") || null } });
+  if (params.get("color")) chips.push({ label: params.get("color")!, remove: { color: null } });
+  if (params.get("size")) chips.push({ label: `Size ${params.get("size")}`, remove: { size: null } });
+  if (params.get("inStock") === "1") chips.push({ label: "In stock", remove: { inStock: null } });
+  if (params.get("onSale") === "1") chips.push({ label: "On discount", remove: { onSale: null } });
+  if (params.get("freeDelivery") === "1") chips.push({ label: "Free delivery", remove: { freeDelivery: null } });
+  if (!chips.length) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="active-filters">
+      {chips.map((c) => (
+        <button key={c.label} type="button" onClick={() => set(c.remove)} className="inline-flex min-h-9 items-center gap-1.5 border border-ink bg-ink px-3 py-1.5 text-xs font-semibold text-white" aria-label={`Remove filter: ${c.label}`}>
+          {c.label} <X size={14} aria-hidden />
+        </button>
+      ))}
+      {chips.length > 1 && <button type="button" onClick={clear} className="text-xs font-medium underline underline-offset-2">Clear all</button>}
+    </div>
+  );
+}
+
 function FilterGroups({ facets }: { facets: FacetData }) {
   const { params, set, pending } = useParamsEditor();
   const check = "flex cursor-pointer items-center gap-2 py-1 text-sm";
@@ -83,6 +120,10 @@ function FilterGroups({ facets }: { facets: FacetData }) {
       )}
       <fieldset>
         <legend className="mb-1.5 font-sans text-sm font-medium">Price</legend>
+        {/* A range set elsewhere (Shop by budget's "Under ₹500") shows here as chosen, so it can be seen and changed. */}
+        {(params.get("min") || params.get("max")) && !PRICES.some((p) => params.get("min") === (p.min?.toString() ?? null) && params.get("max") === (p.max?.toString() ?? null)) && (
+          <label className={check}><input type="radio" name="price" className="size-4 accent-ink" checked readOnly />{priceLabel(params.get("min"), params.get("max"))}</label>
+        )}
         {PRICES.map((p) => {
           const active = params.get("min") === (p.min?.toString() ?? null) && params.get("max") === (p.max?.toString() ?? null);
           return (

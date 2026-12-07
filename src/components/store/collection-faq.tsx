@@ -14,7 +14,7 @@ export function CollectionFaq({ title, faq }: { title: string; faq: { q: string;
           </div>
         ))}
       </div>
-      <p className="mt-5 text-sm"><Link href="/guides" className="font-semibold underline underline-offset-4">Size charts and buying guides</Link></p>
+      <p className="mt-5 text-sm"><Link href="/guides" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Size charts and buying guides</Link></p>
     </section>
   );
 }

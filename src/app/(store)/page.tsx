@@ -64,7 +64,8 @@ export default async function Home() {
     // Men and Kids use the store's own banner shots; Women uses the owner's Dollar Ultra women's photo on its own background.
     const banner = who === "men" ? bannerSrc("brands") : who === "kids" ? bannerSrc("kids") : bannerSrc("women");
     // Tiles: the women's banner leaves room above her for slide text, so her tile uses the product photo instead.
-    const photo = (who === "women" ? listingPhoto ?? ranges.find((r) => r.image)?.image : null) ?? banner.tall;
+    // Tiles show a product photo (the banners are collages with room for words, half empty in a small tile).
+    const photo = listingPhoto ?? ranges.find((r) => r.image)?.image ?? banner.tall;
     const brandsIn = [...new Set(cards.filter((p) => ids.has(p.categoryId) && p.inStock).map((p) => p.brandName).filter(Boolean))] as string[];
     return { who, label: WHO_LABEL[who], ranges, live, photo, banner, brandsIn, soon: live.length === 0 };
   }).filter((g) => g.ranges.length > 0);

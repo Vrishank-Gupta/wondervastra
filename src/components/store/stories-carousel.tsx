@@ -63,7 +63,7 @@ function StoryCard({ s }: { s: Story }) {
         )}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           {long ? <button type="button" className="text-sm font-bold text-maroon underline underline-offset-4" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show less" : "Read more"}</button> : <span />}
-          {s.productSlug && <Link href={`/p/${s.productSlug}`} className="text-xs font-bold tracking-[0.06em] uppercase underline underline-offset-4 hover:text-madder">Shop this</Link>}
+          {s.productSlug && <Link href={`/p/${s.productSlug}`} className="inline-flex min-h-10 items-center text-xs font-bold tracking-[0.06em] uppercase underline underline-offset-4 hover:text-madder">Shop this</Link>}
         </div>
       </div>
     </figure>

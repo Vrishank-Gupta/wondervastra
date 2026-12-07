@@ -119,7 +119,7 @@ export function LoginForm({ next, google, initialError = "" }: { next: string; g
         </form>
       )}
 
-      <p className="mt-5 border-t border-line pt-4 text-center text-sm">New to WonderVastra? <Link className="font-semibold underline" href={`/signup?next=${encodeURIComponent(next)}`}>Create an account</Link></p>
+      <p className="mt-5 border-t border-line pt-4 text-center text-sm">New to WonderVastra? <Link className="inline-flex min-h-10 items-center font-semibold underline" href={`/signup?next=${encodeURIComponent(next)}`}>Create an account</Link></p>
       <p className="mt-3 flex items-center justify-center gap-1 text-xs text-ink-soft"><ShieldCheck size={14} aria-hidden /> Never share a login code with anyone.</p>
     </div>
   );

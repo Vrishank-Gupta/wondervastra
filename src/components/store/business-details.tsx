@@ -7,8 +7,8 @@ export function BusinessDetails({ settings }: { settings: StoreSettings }) {
   const rows: [string, React.ReactNode][] = [
     ["Business name", b.tradingAs ? <>{b.name} (trading as {b.tradingAs})</> : b.name],
     ...(b.address ? [["Based in", b.address] as [string, React.ReactNode]] : []),
-    ...(b.phone ? [["Phone / WhatsApp", <a key="t" href={`tel:${b.tel}`}>{b.phone}</a>] as [string, React.ReactNode]] : []),
-    ...(b.email ? [["Email", <a key="e" href={`mailto:${b.email}`}>{b.email}</a>] as [string, React.ReactNode]] : []),
+    ...(b.phone ? [["Phone / WhatsApp", <a key="t" className="inline-block py-2" href={`tel:${b.tel}`}>{b.phone}</a>] as [string, React.ReactNode]] : []),
+    ...(b.email ? [["Email", <a key="e" className="inline-block py-2" href={`mailto:${b.email}`}>{b.email}</a>] as [string, React.ReactNode]] : []),
     ...(b.hours ? [["Hours", b.hours] as [string, React.ReactNode]] : []),
     ...(b.gstin ? [["GSTIN", b.gstin] as [string, React.ReactNode]] : []),
     ...(b.grievanceOfficer ? [["Grievance officer", <>{b.grievanceOfficer}{b.email ? <>, <a href={`mailto:${b.email}`}>{b.email}</a></> : null}</>] as [string, React.ReactNode]] : []),

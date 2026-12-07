@@ -1,9 +1,10 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
+import { EmptyLinks } from "./empty-links";
 import { useEffect } from "react";
 import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
-import { money } from "@/lib/format";
+import { money, shownLabel } from "@/lib/format";
 import { useCart } from "./cart-context";
 import { OfferProgress } from "./offer-progress";
 import { CartDeliveryNote } from "./delivery-check";
@@ -44,7 +45,8 @@ export function CartDrawer() {
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <ShoppingBag size={36} strokeWidth={1.25} aria-hidden />
             <p className="font-display text-2xl">Your cart is empty</p>
-            <Link href="/shop" className="btn btn-primary" onClick={() => setDrawerOpen(false)}>Start shopping</Link>
+            <EmptyLinks onPick={() => setDrawerOpen(false)} />
+            <Link href="/shop" className="btn btn-primary mt-2" onClick={() => setDrawerOpen(false)}>See everything</Link>
           </div>
         ) : (
           <>
@@ -58,7 +60,7 @@ export function CartDrawer() {
                   </Link>
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-sm leading-tight font-medium">{l.name}</p>
-                    <p className="mt-0.5 text-xs text-ink-soft">{l.variantLabel}</p>
+                    {shownLabel(l.name, l.variantLabel) && <p className="mt-0.5 text-xs text-ink-soft">{shownLabel(l.name, l.variantLabel)}</p>}
                     {l.issue && <p className="mt-1 text-xs font-medium text-clay">{l.issue}</p>}
                     <div className="mt-2 flex items-center justify-between gap-2">
                       {l.qty > 0 ? <QtyStepper qty={l.qty} max={l.maxQty} label={l.name} onChange={(n) => setQty(l.variantId, n)} /> : <span />}

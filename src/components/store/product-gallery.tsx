@@ -7,27 +7,51 @@ import { ChevronLeft, ChevronRight, Expand, X } from "lucide-react";
 type Img = { url: string; alt: string | null };
 
 /**
- * Product photos: swipe between them on phones, and tap to open full screen. Photos are shown whole
- * (never cropped), so size charts and box shots stay readable. Pinch-zoom works in the full-screen view.
+ * Keeps a swipe strip and the chosen photo in step. A tap on a thumbnail slides the strip there smoothly; the
+ * scroll events of that slide (passing the photos in between) must not count as the shopper swiping, or the
+ * strip stops on whichever photo it was passing. So while it slides to a chosen photo, scrolling is ignored
+ * until it arrives (or a moment passes).
  */
-export function ProductGallery({ images, name, index, onIndex, badge }: { images: Img[]; name: string; index: number; onIndex: (i: number) => void; badge?: React.ReactNode }) {
+function useStrip(index: number, onIndex: (i: number) => void, count: number) {
   const strip = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const many = images.length > 1;
-
-  // Keep the swipe strip and the chosen photo in step (thumbnails, colour picks).
+  const going = useRef<{ to: number; until: number } | null>(null);
   useEffect(() => {
     const el = strip.current;
     if (!el) return;
     const target = index * el.clientWidth;
-    if (Math.abs(el.scrollLeft - target) > 4) el.scrollTo({ left: target, behavior: "smooth" });
+    if (Math.abs(el.scrollLeft - target) <= 4) return;
+    going.current = { to: index, until: Date.now() + 900 };
+    el.scrollTo({ left: target, behavior: "smooth" });
   }, [index]);
   const onScroll = () => {
     const el = strip.current;
     if (!el) return;
     const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
-    if (i !== index && i >= 0 && i < images.length) onIndex(i);
+    const g = going.current;
+    if (g) {
+      if (Math.abs(el.scrollLeft - g.to * el.clientWidth) <= 4 || Date.now() > g.until) going.current = null;
+      return;
+    }
+    if (i !== index && i >= 0 && i < count) onIndex(i);
   };
+  return { strip, onScroll };
+}
+
+/**
+ * Product photos: swipe between them on phones, and tap to open full screen. Photos are shown whole
+ * (never cropped), so size charts and box shots stay readable. Pinch-zoom works in the full-screen view.
+ */
+export function ProductGallery({ images, name, index, onIndex, badge }: { images: Img[]; name: string; index: number; onIndex: (i: number) => void; badge?: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const many = images.length > 1;
+  // The swipe strip follows the chosen photo (thumbnails, colour picks), and a swipe chooses one.
+  const { strip, onScroll } = useStrip(index, onIndex, images.length);
+  // The chosen thumbnail stays in view in its row.
+  const thumbs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = thumbs.current, el = row?.children[index] as HTMLElement | undefined;
+    if (row && el && (el.offsetLeft < row.scrollLeft || el.offsetLeft + el.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollTo({ left: el.offsetLeft - row.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" });
+  }, [index]);
   const go = useCallback((d: number) => onIndex((index + d + images.length) % images.length), [index, images.length, onIndex]);
 
   return (
@@ -55,7 +79,7 @@ export function ProductGallery({ images, name, index, onIndex, badge }: { images
         )}
       </div>
       {many && (
-        <div className="scrollbar-none mt-3 flex gap-2 overflow-x-auto p-0.5">
+        <div ref={thumbs} className="scrollbar-none mt-3 flex gap-2 overflow-x-auto p-0.5" data-testid="thumbs">
           {images.map((im, i) => (
             <button key={im.url} onClick={() => onIndex(i)} aria-label={`Show image ${i + 1}`} aria-current={i === index} className={`relative h-20 w-16 shrink-0 overflow-hidden border bg-white ${i === index ? "border-ink" : "border-line"}`}>
               <Image src={im.url} alt="" fill sizes="64px" className="object-contain" />
@@ -69,7 +93,7 @@ export function ProductGallery({ images, name, index, onIndex, badge }: { images
 }
 
 function Lightbox({ images, name, index, onIndex, onClose }: { images: Img[]; name: string; index: number; onIndex: (i: number) => void; onClose: () => void }) {
-  const strip = useRef<HTMLDivElement>(null);
+  const { strip, onScroll } = useStrip(index, onIndex, images.length);
   const closeBtn = useRef<HTMLButtonElement>(null);
   // The phone's Back button closes the photos instead of leaving the page. Opening adds one history step;
   // every way of closing goes back through it, so they all behave the same.
@@ -100,17 +124,13 @@ function Lightbox({ images, name, index, onIndex, onClose }: { images: Img[]; na
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [images.length, index, onIndex]);
-  useEffect(() => {
-    const el = strip.current;
-    if (el && Math.abs(el.scrollLeft - index * el.clientWidth) > 4) el.scrollTo({ left: index * el.clientWidth, behavior: "smooth" });
-  }, [index]);
   return (
     <div role="dialog" aria-modal="true" aria-label={`${name} photos`} className="fixed inset-0 z-[1000] flex flex-col bg-white" data-testid="lightbox">
       <div className="flex items-center justify-between px-3 pt-[max(.5rem,env(safe-area-inset-top))] pb-2">
         <span className="text-sm font-medium tabular-nums">{index + 1} / {images.length}</span>
         <button ref={closeBtn} type="button" onClick={close} aria-label="Close photos" className="grid size-12 place-items-center rounded-full bg-ink text-white shadow-md"><X size={24} /></button>
       </div>
-      <div ref={strip} onScroll={(e) => { const el = e.currentTarget; const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)); if (i !== index) onIndex(i); }}
+      <div ref={strip} onScroll={onScroll}
         className="scrollbar-none flex flex-1 snap-x snap-mandatory overflow-x-auto [touch-action:pan-x_pan-y_pinch-zoom]">
         {images.map((im) => (
           <div key={im.url} className="relative h-full w-full shrink-0 snap-center" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>

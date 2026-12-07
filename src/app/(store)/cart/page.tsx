@@ -8,8 +8,9 @@ import { OfferProgress } from "@/components/store/offer-progress";
 import { CartDeliveryNote } from "@/components/store/delivery-check";
 import { CouponBox, PriceSummary } from "@/components/store/price-summary";
 import { useQuote } from "@/components/store/use-quote";
-import { money } from "@/lib/format";
+import { money, shownLabel } from "@/lib/format";
 import { ShareCart, SharedCartArrival } from "@/components/store/share-cart";
+import { EmptyLinks } from "@/components/store/empty-links";
 
 export default function CartPage() {
   const { items, ready, setQty, remove, coupon } = useCart();
@@ -19,7 +20,9 @@ export default function CartPage() {
       <div className="container-x flex flex-col items-center gap-3 py-20 text-center">
         <ShoppingBag size={48} aria-hidden />
         <h1 className="text-3xl">Your cart is empty</h1>
-        <Link href="/shop" className="btn btn-primary">Continue shopping</Link>
+        <p className="text-sm text-ink-soft">Original brands, always below MRP, delivered free across Delhi NCR.</p>
+        <EmptyLinks />
+        <Link href="/shop" className="btn btn-primary mt-2">See everything</Link>
       </div>
     );
   }
@@ -36,7 +39,7 @@ export default function CartPage() {
               <Link href={`/p/${l.slug}`} className="relative h-28 w-24 shrink-0 overflow-hidden rounded-sm border border-line">{l.image && <Image src={l.image} alt="" fill sizes="96px" className="object-cover" />}</Link>
               <div className="min-w-0 flex-1">
                 <Link href={`/p/${l.slug}`} className="font-medium hover:underline">{l.name}</Link>
-                <p className="text-sm text-ink-soft">{l.variantLabel}</p>
+                {shownLabel(l.name, l.variantLabel) && <p className="text-sm text-ink-soft">{shownLabel(l.name, l.variantLabel)}</p>}
                 {l.deliveryMode !== "free" && l.deliveryCharge > 0 && <p className="text-xs font-medium">{`Delivery ${money(l.deliveryCharge)}`}</p>}
                 {l.issue && <p className="mt-1 text-sm font-medium text-clay">{l.issue}</p>}
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

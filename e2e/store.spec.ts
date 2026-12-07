@@ -2380,6 +2380,14 @@ test("combos as their own listings: stock comes from the single colours, never o
   const order = await page.locator('a[href^="/p/e2e-pant"]').evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")))]);
   expect(order.indexOf("/p/e2e-pant-white")).toBeGreaterThanOrEqual(0);
   expect(order.indexOf("/p/e2e-pant-white")).toBeLessThan(order.indexOf("/p/e2e-pant-combo-wb"));
+  // The colours are separate listings that link to each other, the current one marked.
+  await page.goto("/p/e2e-pant-black");
+  const sib = page.getByTestId("siblings");
+  await expect(sib.getByRole("link", { name: "White" })).toHaveAttribute("href", "/p/e2e-pant-white");
+  await expect(sib.getByRole("link", { name: "Black" })).toHaveAttribute("aria-current", "page");
+  // A combo of 2 says what each piece works out to.
+  await page.goto("/p/e2e-pant-combo-wb");
+  await expect(page.getByTestId("per-piece")).toContainText("per piece");
   // One size fits all, and the page says so.
   // Its size guide sits beside it, and a note shows together with a table.
   await db.execute({ sql: "update products set size_guide=?, size_chart=? where slug='e2e-pant-white'", args: ["Free size: one size, with an elastic waist.", JSON.stringify([{ title: "Measurements", columns: ["Size", "Waist (in)"], rows: [["Free size", "26–34"]] }])] });
@@ -2505,4 +2513,34 @@ test("a budget filter follows the shopper: Under ₹500, then Men or a category,
   // And on into a category from there.
   const tile = page.getByTestId("audience-ranges").getByRole("link").first();
   expect(await tile.getAttribute("href")).toContain("max=49900");
+  // The filter shows above the results, and one tap takes it off.
+  const chipOn = page.getByTestId("active-filters").getByRole("button", { name: "Remove filter: Under ₹500" });
+  await expect(chipOn).toBeVisible();
+  await chipOn.click();
+  await page.waitForURL((u) => !u.search.includes("max="));
+  await expect(page.getByTestId("active-filters")).toHaveCount(0);
+});
+
+test("tapping a thumbnail shows that photo, not one it slid past", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const pid = (await one("select id from products where slug='rupa-thermal-bottom'")).id as string;
+  const before = await rows("select * from product_images where product_id=?", [pid]);
+  const seed = ["px-wvmen2-wide.jpg", "px-wvmen2-tall.jpg", "px-wvwomen2-wide.jpg", "px-wvwomen2-tall.jpg", "px-wvkids2-wide.jpg", "px-wvkids2-tall.jpg", "px-wvmen1-wide.jpg", "px-wvmen1-tall.jpg", "px-wvwomen1-wide.jpg", "px-wvkids1-tall.jpg"];
+  await db.execute({ sql: "delete from product_images where product_id=?", args: [pid] });
+  try {
+    for (const [i, f] of seed.entries()) await db.execute({ sql: "insert into product_images (id,product_id,url,alt,sort_order) values (?,?,?,?,?)", args: [`e2e-g${i}`, pid, `/seed/${f}`, `photo ${i + 1}`, i] });
+    await page.goto("/p/rupa-thermal-bottom", { waitUntil: "networkidle" });
+    const strip = page.getByTestId("gallery");
+    const at = () => strip.evaluate((el) => Math.round(el.scrollLeft / el.clientWidth));
+    await page.getByTestId("thumbs").getByRole("button", { name: "Show image 7" }).click();
+    await page.waitForTimeout(1200);
+    expect(await at()).toBe(6);
+    await expect(page.getByTestId("thumbs").getByRole("button", { name: "Show image 7" })).toHaveAttribute("aria-current", "true");
+    await page.getByTestId("thumbs").getByRole("button", { name: "Show image 2" }).click();
+    await page.waitForTimeout(1200);
+    expect(await at()).toBe(1);
+  } finally {
+    await db.execute({ sql: "delete from product_images where product_id=?", args: [pid] });
+    for (const r of before) await db.execute({ sql: "insert into product_images (id,product_id,url,alt,sort_order,for_option) values (?,?,?,?,?,?)", args: [r.id, r.product_id, r.url, r.alt, r.sort_order, r.for_option] });
+  }
 });

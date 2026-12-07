@@ -136,7 +136,7 @@ export function FamilyPack({ products, tiers }: { products: P[]; tiers: { pieces
                     </>);
                   })()}
                   <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                    {p && <Link href={`/p/${p.slug}`} className="text-ink-soft underline" target="_blank">Photos and size guide</Link>}
+                    {p && <Link href={`/p/${p.slug}`} className="inline-flex min-h-10 items-center text-ink-soft underline" target="_blank">Photos and size guide</Link>}
                     {c ? <span><b className="text-base">{money(c.price)}</b>{c.mrp > c.price && <s className="ml-1.5 text-ink-soft">{money(c.mrp)}</s>} <span className="text-ink-soft">· {c.pieces} {c.pieces === 1 ? "piece" : "pieces"}</span></span>
                       : <span className={tried ? "font-medium text-clay" : "text-ink-soft"}>Choose a size</span>}
                   </div>

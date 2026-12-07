@@ -36,3 +36,12 @@ export const PAYMENT_LABEL: Record<string, string> = {
   refunded: "Refunded",
   partially_refunded: "Part refunded",
 };
+
+/**
+ * An option label without what the name already says: "Lux Lyra Pant – White" + "White" → "", and
+ * "Dollar Brief – Pack of 2" + "Pack of 2 · Size 90 cm" → "Size 90 cm". For display only: orders keep the full label.
+ */
+export function shownLabel(name: string, label: string) {
+  const n = name.toLowerCase();
+  return label.split(" · ").filter((part) => !n.includes(part.trim().toLowerCase())).join(" · ");
+}

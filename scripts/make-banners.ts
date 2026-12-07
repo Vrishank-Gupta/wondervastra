@@ -40,10 +40,11 @@ for (const s of SETS) {
   const wideBg = await fill(1600, 733);
   const wRow = await panels(photos, 960, 733, whole);
   await sharp(wideBg).composite([{ input: wRow, left: 640, top: 0 }]).jpeg({ quality: 82, mozjpeg: true }).toFile(`public/seed/px-${s.name}-wide.jpg`);
-  // Tall (900×1125): text at the top, products along the bottom 58%.
+  // Tall (900×1125): text at the top, products along the bottom half.
   const tallBg = await fill(900, 1125);
-  const tRow = await panels(photos, 900, 650, whole);
-  await sharp(tallBg).composite([{ input: tRow, left: 0, top: 475 }]).jpeg({ quality: 82, mozjpeg: true }).toFile(`public/seed/px-${s.name}-tall.jpg`);
+  // Below the words and the Shop button (they take the top half on a phone).
+  const tRow = await panels(photos, 900, 545, whole);
+  await sharp(tallBg).composite([{ input: tRow, left: 0, top: 580 }]).jpeg({ quality: 82, mozjpeg: true }).toFile(`public/seed/px-${s.name}-tall.jpg`);
   console.log(`✓ ${s.name}`);
 }
 process.exit(0);

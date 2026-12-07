@@ -3,10 +3,11 @@ import { BuyReassurance } from "./reassurance";
 import { STATES } from "@/lib/states";
 import Image from "next/image";
 import Link from "next/link";
+import { EmptyLinks } from "./empty-links";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Banknote, CreditCard, Loader2, Lock, MapPin, ShoppingBag } from "lucide-react";
-import { money } from "@/lib/format";
+import { money, shownLabel } from "@/lib/format";
 import { useCart } from "./cart-context";
 import { OfferProgress } from "./offer-progress";
 import { CouponBox, PriceSummary } from "./price-summary";
@@ -149,7 +150,8 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
       <div className="container-x flex flex-col items-center gap-3 py-20 text-center">
         <ShoppingBag size={48} aria-hidden />
         <h1 className="text-3xl">Nothing to check out yet</h1>
-        <Link href="/shop" className="btn btn-primary">Browse products</Link>
+        <EmptyLinks />
+        <Link href="/shop" className="btn btn-primary mt-2">See everything</Link>
       </div>
     );
   }
@@ -160,7 +162,7 @@ export function CheckoutClient({ customer, addresses, online, simulated, codFee,
               {quote?.views.map((l) => (
                 <li key={l.variantId} className="flex gap-2.5">
                   <span className="relative h-16 w-13 shrink-0 overflow-hidden rounded-sm border border-line">{l.image && <Image src={l.image} alt="" fill sizes="52px" className="object-cover" />}</span>
-                  <span className="min-w-0 flex-1 text-sm"><b className="line-clamp-1">{l.name}</b><span className="block text-xs text-ink-soft">{l.variantLabel} × {l.qty}</span>{l.issue && <span className="block text-xs font-medium text-clay">{l.issue}</span>}</span>
+                  <span className="min-w-0 flex-1 text-sm"><b className="line-clamp-1">{l.name}</b><span className="block text-xs text-ink-soft">{[shownLabel(l.name, l.variantLabel), `× ${l.qty}`].filter(Boolean).join(" ")}</span>{l.issue && <span className="block text-xs font-medium text-clay">{l.issue}</span>}</span>
                   <b className="text-sm">{money(l.lineTotal)}</b>
                 </li>
               ))}

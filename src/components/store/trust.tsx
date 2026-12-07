@@ -62,9 +62,9 @@ export function ShopWithConfidence({ settings, brands, compact = false }: { sett
         <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 bg-sand-soft px-4 py-3 text-sm">
           <MessageCircle size={16} aria-hidden className="shrink-0" />
           <b>Questions? Talk to a real person:</b>
-          {b.phone && <a className="font-semibold underline underline-offset-2" href={`tel:${b.tel}`}>{b.phone}</a>}
+          {b.phone && <a className="inline-block py-2 font-semibold underline underline-offset-2" href={`tel:${b.tel}`}>{b.phone}</a>}
           {b.phone && b.email && <span className="text-ink-soft">or</span>}
-          {b.email && <a className="font-semibold underline underline-offset-2" href={`mailto:${b.email}`}>{b.email}</a>}
+          {b.email && <a className="inline-block py-2 font-semibold underline underline-offset-2" href={`mailto:${b.email}`}>{b.email}</a>}
           <span className="text-ink-soft">{[b.hours, b.address && `based in ${b.address}`].filter(Boolean).join(" · ")}</span>
         </p>
       )}

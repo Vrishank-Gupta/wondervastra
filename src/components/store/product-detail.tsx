@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { readyPackPieces } from "@/lib/combos";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Banknote, Bell, Check, ChevronDown, Heart, Link2, MessageCircle, PackageCheck, RotateCcw, Ruler, ShieldCheck, Star, Store, Truck } from "lucide-react";
@@ -43,6 +44,8 @@ type Props = {
   tiers?: { minSubtotal: number; minPieces: number; label: string; reward: string }[];
   /** Sold at a combo price (packs): cart offers and coupons don't apply on top. */
   combo?: boolean;
+  /** The same product's other listings (colours, ages, packs), to hop between. */
+  siblings?: { title: string; items: { label: string; href: string; hex: string | null; current: boolean; inStock: boolean }[] } | null;
   /** A running campaign (lib/promo.ts): shown as a sale box under the price. */
   promo?: { name: string; endsAt: number; ends: string } | null;
 };
@@ -101,7 +104,7 @@ export const SET = "Set (Top + Bottom)";
 /** Piece names that are a lower half; any name ending in "top" is an upper half ("Top", "V-neck top"). */
 import { parseChoice, pieceChoices } from "@/lib/sets";
 
-export function ProductDetail({ brand, product: p, images, variants, rating, wished, settings, tiers = [], initial, promo, combo = false }: Props) {
+export function ProductDetail({ brand, product: p, images, variants, rating, wished, settings, tiers = [], initial, promo, combo = false, siblings = null }: Props) {
   const router = useRouter();
   const { add } = useCart();
   const sizes = useMemo(() => [...new Set(variants.map((v) => v.option1))], [variants]);
@@ -220,7 +223,11 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           {packMode && packPrice && <span className="font-semibold" data-testid="price-for">for {packPrice.label.replace(/^Pack of /, "")}{packPrice.label.startsWith("Pack") ? " pieces" : ""}</span>}
           {mrp > price && <><span className="text-ink-soft">MRP <s>{money(mrp)}</s></span><span className="font-bold text-madder">{pct}% off</span></>}
         </div>
-        <p className="text-xs text-ink-soft">Inclusive of all taxes</p>
+        <p className="text-xs text-ink-soft">Inclusive of all taxes{(() => {
+          // A ready-made pack ("Pack of 4", "Pack of 2: White + Black"): what each piece works out to, to compare packs.
+          const n = !packMode ? readyPackPieces(shown?.option2 ?? "") : null;
+          return n && n > 1 ? <> · <b className="font-semibold text-ink" data-testid="per-piece">{money(Math.round(price / n / 100) * 100)} per piece</b></> : null;
+        })()}</p>
         {promo && !p.comingSoon && (() => {
           const best = tiers.filter((t) => t.minPieces > 0).sort((x, y) => y.minPieces - x.minPieces)[0];
           const first = tiers.filter((t) => t.minPieces > 0).sort((x, y) => x.minPieces - y.minPieces)[0];
@@ -262,6 +269,20 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
           </div>
         )}
 
+        {siblings && (
+          <nav aria-label={`Other ${siblings.title.toLowerCase()}s`} className="mt-5" data-testid="siblings">
+            <p className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{siblings.title}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{siblings.items.find((i) => i.current)?.label}</span></p>
+            <div className="flex flex-wrap gap-2">
+              {siblings.items.map((s) => (
+                <Link key={s.href} href={s.href} aria-current={s.current ? "page" : undefined} scroll={false}
+                  className={`inline-flex min-h-11 items-center gap-2 border px-3 py-2 text-sm ${s.current ? "border-ink bg-ink text-white" : "border-line hover:border-ink"} ${s.inStock ? "" : "text-ink-soft line-through decoration-1"}`}>
+                  {s.hex && <span className="size-4 shrink-0 rounded-full border border-black/15" style={{ background: s.hex }} aria-hidden />}
+                  {s.label}{!s.inStock && <span className="sr-only"> (sold out)</span>}
+                </Link>
+              ))}
+            </div>
+          </nav>
+        )}
         {packMode ? (
           <PackBuilder productId={p.id} name={p.name} packs={p.packs!} singles={(p.minPieces ?? 1) <= 1} variants={variants} sizeLabel={p.option1Label} onColour={(c) => { if (tagged) { setColor(c); setImgIdx(0); } }}
             sizeHeights={p.sizeHeights} maxPerOrder={p.maxPerOrder} maxPerCustomer={p.maxPerCustomer} initialSize={initial?.size} cannotPay={cannotPay} onPrice={setPackPrice}
@@ -312,7 +333,7 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
               )}
             </>
           );
-        })() : colors.length > 0 && (
+        })() : colors.length > 0 && !(siblings?.title === "Colour" && colors.length === 1) && (
           <fieldset className="mt-5">
             <legend className="mb-2 text-xs font-bold tracking-[0.08em] uppercase">{p.option2Label}: <span className="font-semibold normal-case tracking-normal text-ink-soft">{color}</span></legend>
             <div className="flex flex-wrap gap-2.5">
@@ -394,11 +415,12 @@ export function ProductDetail({ brand, product: p, images, variants, rating, wis
         {tiers.length > 0 && !soon && !combo && (
           <div className="mt-5 bg-sand-soft p-3" data-testid="tiers">
             <p className="text-[13px] font-bold tracking-[0.08em] uppercase">Buy more, save more</p>
-            <ul className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2">
+            {/* An even split (2 × 2 on phones, one row wider up), so no tier sits alone on its own row. */}
+            <ul className={`mt-2 grid gap-2 ${tiers.length % 2 === 0 ? "grid-cols-2 sm:grid-cols-4" : tiers.length === 1 ? "grid-cols-1" : "grid-cols-3"}`}>
               {tiers.map((t) => (
                 <li key={`${t.minPieces}-${t.minSubtotal}`} className="border border-dashed border-ink/40 bg-white px-2.5 py-2 text-center">
                   <span className="block text-xs font-semibold">{t.label}</span>
-                  <b className="block text-lg leading-tight text-madder">Extra {t.reward}</b>
+                  <b className="block text-base leading-tight text-madder">Extra {t.reward}</b>
                 </li>
               ))}
             </ul>

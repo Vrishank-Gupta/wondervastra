@@ -4,8 +4,9 @@ import { SearchX } from "lucide-react";
 import { Suspense } from "react";
 import { applyFilters, type Filters, type ProductCard } from "@/lib/catalog";
 import { SIZE_SETS } from "@/lib/listing-presets";
-import { DesktopFilters, MobileFilters, SortSelect, type FacetData } from "./filters";
+import { ActiveFilters, DesktopFilters, MobileFilters, SortSelect, type FacetData } from "./filters";
 import { ProductGrid } from "./product-grid";
+import { EmptyLinks } from "./empty-links";
 import { getCustomer } from "@/lib/auth";
 import { db, schema } from "@/db";
 import { eq } from "drizzle-orm";
@@ -68,11 +69,19 @@ export async function Listing({ cards, filters, empty }: { cards: ProductCard[];
             <p className="text-sm text-ink-soft" aria-live="polite">{results.length} {results.length === 1 ? "item" : "items"}</p>
             <div className="flex items-center gap-2"><MobileFilters facets={facets} count={results.length} /><SortSelect /></div>
           </div>
+          <ActiveFilters facets={facets} />
           {results.length ? <ProductGrid products={results} wished={wished} priorityCount={4} /> : (
             <div className="card flex flex-col items-center gap-3 p-10 text-center">
               <SearchX size={32} strokeWidth={1.25} aria-hidden />
               <p className="font-display text-2xl">{filters.q ? `Nothing found for “${filters.q}”` : filtered ? "No items match these filters" : empty?.title ?? "Nothing here yet"}</p>
               <p className="text-sm text-ink-soft">{filters.q || filtered ? "Try a broader search, or browse everything we have." : empty?.text ?? "New stock is on the way. Have a look at everything else we have."}</p>
+              {filters.q && (
+                <div className="flex flex-wrap justify-center gap-2" data-testid="search-ideas">
+                  <span className="w-full text-xs font-bold tracking-[0.08em] text-ink-soft uppercase">Try</span>
+                  {["thermal", "leggings", "night suit", "socks", "briefs", "handkerchief"].map((t) => <Link key={t} href={`/shop?q=${encodeURIComponent(t)}`} className="inline-flex min-h-10 items-center border border-line px-3 py-1.5 text-sm hover:border-ink">{t}</Link>)}
+                </div>
+              )}
+              <EmptyLinks />
               <Link href="/shop" className="btn btn-primary">See all products</Link>
             </div>
           )}

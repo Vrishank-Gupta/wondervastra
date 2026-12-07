@@ -62,8 +62,8 @@ export function Footer({ categories, settings }: { categories: { id: string; nam
           <p aria-label="WonderVastra"><Logo onDark size="lg" /></p>
           <p className="mt-3 max-w-xs text-sm text-white/70">{settings.tagline}</p>
           <ul className="mt-5 space-y-0 text-sm md:space-y-2" aria-label="Customer support">
-            {b.phone && <li><a className={`${a} inline-flex items-center gap-2`} href={`tel:${b.tel}`}><Phone size={16} aria-hidden /> {b.phone}</a></li>}
-            {b.email && <li><a className={`${a} inline-flex items-center gap-2`} href={`mailto:${b.email}`}><Mail size={16} aria-hidden /> {b.email}</a></li>}
+            {b.phone && <li><a className={`${a} inline-flex min-h-10 items-center gap-2`} href={`tel:${b.tel}`}><Phone size={16} aria-hidden /> {b.phone}</a></li>}
+            {b.email && <li><a className={`${a} inline-flex min-h-10 items-center gap-2`} href={`mailto:${b.email}`}><Mail size={16} aria-hidden /> {b.email}</a></li>}
             {b.hours && <li className="inline-flex items-center gap-2 text-white/55"><Clock size={16} aria-hidden /> {b.hours}</li>}
             {b.address && <li className="flex items-start gap-2 text-white/55"><MapPin size={16} aria-hidden className="mt-0.5 shrink-0" /> <span>{b.address}, India</span></li>}
           </ul>

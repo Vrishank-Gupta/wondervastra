@@ -1,3 +1,4 @@
+import { siblingsOf } from "@/lib/siblings";
 import { cheapestSet } from "@/lib/sets";
 import { abs, breadcrumbs, faqPage, JsonLd, returnPolicy, shippingDetails } from "@/lib/seo";
 import { guideProducts } from "@/lib/guides";
@@ -35,7 +36,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const set = cheapestSet(variants);
   const price = set ? set.price : variants.length ? Math.min(...variants.map((v) => v.price)) : p.price;
   const fullName = withBrand(p.name, brand?.name);
-  const title = p.seoTitle || `${fullName} · ${set ? `Set ${money(price)}` : money(price)}`;
+  // Sold only in packs (Pick any 3): the title gives the pack price, not a single piece's, which can't be bought.
+  const pack = (p.minPieces ?? 1) > 1 && p.packs?.length ? [...p.packs].sort((a, b) => a.pieces - b.pieces)[0] : null;
+  const title = p.seoTitle || `${fullName} · ${pack ? `${pack.pieces} for ${money(pack.price)}` : set ? `Set ${money(price)}` : money(price)}`;
   // The admin's own text wins; otherwise a description written from the listing's live prices, sizes and fabric.
   const facts = p.seoDescription ? null : (await guideProducts(p.slug))[0];
   const description = p.seoDescription || (facts ? metaDescription(facts, await getSettings()) : p.shortDescription) || `Shop ${fullName} at WonderVastra.`;
@@ -128,6 +131,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
         // Combos (make-your-own packs, ready-made "Pack of 4") are at a combo price: no further offers, only free delivery.
         tiers={isCombo ? offerTiers(offers).filter((t) => t.reward.startsWith("Free")) : offerTiers(offers)}
         combo={isCombo}
+        siblings={siblingsOf(p, cards)}
         promo={(() => { const x = activePromo(); return x ? { name: x.name, endsAt: x.endsAt, ends: x.ends } : null; })()}
         initial={{ size: typeof sp.size === "string" ? sp.size : undefined, pick: typeof sp.pick === "string" ? sp.pick : undefined }}
       />

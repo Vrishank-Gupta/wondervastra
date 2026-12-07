@@ -11,7 +11,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const [sp, cats] = await Promise.all([searchParams, getActiveCategories()]);
   const base: Metadata = { title: "Shop all", description: "Shop 100% original " + rangeShort(liveRanges(cats)) + " online from Amul, Dollar and Lux, always below MRP. Free delivery across Delhi NCR. Secure UPI and card payments.", alternates: { canonical: "/shop", types: { "text/markdown": "/shop.md" } } };
   // Search results and filter combinations aren't indexed: endless near-duplicates. Links on them still count.
-  return Object.keys(sp).length ? { ...base, robots: { index: false, follow: true } } : base;
+  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 60) : "";
+  // The browser tab and history say what was searched for.
+  const titled = q ? { ...base, title: `Search: ${q}` } : base;
+  return Object.keys(sp).length ? { ...titled, robots: { index: false, follow: true } } : titled;
 }
 const TITLES: Record<string, string> = { kids: "Kids' thermals", boys: "Boys' thermals", girls: "Girls' thermals", winter: "Winter warmers", everyday: "Everyday essentials", new: "New in", value: "Value packs", sport: "Sport & active", bestseller: "Bestsellers" };
 
